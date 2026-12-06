@@ -299,17 +299,26 @@ class CuaSo:
         os.startfile(p)
 
     def _vong_cau(self):
-        try:
-            while self.dang_chay:
+        loi_lien = 0
+        while self.dang_chay:
+            try:
                 if not self.tool.buoc():
                     self.log.info("Nhấn %s: thoát.", self.cfg["phim_thoat"])
                     self.goc.after(0, self.thoat)
                     break
+                loi_lien = 0
                 time.sleep(0.015)
-        except Exception:
-            self.log.exception("Vòng câu bị lỗi")
-        finally:
-            self.tool.phim.nha_het()
+            except Exception:
+                # một lỗi lẻ (vd. không ghi được ảnh) không được làm chết cả vòng câu
+                loi_lien += 1
+                self.log.exception("Vòng câu bị lỗi (lần %d liền), thử chạy tiếp", loi_lien)
+                self.tool.phim.nha_het()
+                if loi_lien >= 20:
+                    self.log.error("Lỗi liên tục, dừng vòng câu")
+                    self.tool.dang_bat = False
+                    break
+                time.sleep(1.0)
+        self.tool.phim.nha_het()
 
     def _cap_nhat(self):
         t = self.tool

@@ -370,6 +370,7 @@ def luu_png(path, rgb):
     def khuc(loai, data):
         return struct.pack(">I", len(data)) + loai + data + struct.pack(">I", zlib.crc32(loai + data) & 0xFFFFFFFF)
 
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + khuc(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
                            + khuc(b"IDAT", zlib.compress(raw, 6)) + khuc(b"IEND", b""))
 
@@ -966,6 +967,8 @@ class AutoCauCa:
             self._tat_vi(f"đã chạy đủ {self.cfg['dung_sau_phut']} phút")
             return True
         kq = phan_tich(anh, self.cfg, self.nho)
+        self.anh_cuoi = anh
+        self.dem_khung = getattr(self, "dem_khung", 0) + 1
         self.kq_cuoi = kq  # cho cửa sổ điều khiển xem
         if self.trang_thai == self.KEO and not kq["keo"] and not getattr(self, "da_chup_mat", False):
             self.da_chup_mat = True  # mỗi lần kéo chụp 1 ảnh lúc mất khung, để xem vì sao
@@ -994,7 +997,11 @@ class AutoCauCa:
                           self.trang_thai, k["mau"], "?" if k.get("cang") is None else f"{k['cang']:.0%}", k["chu"], k["dem_chu"], k["tuong_quan"], k["diem_ca"],
                           "+".join(sorted(self.phim.dang_giu)) or "-")
         else:
-            self.log.info("[%s] không thấy khung kéo; điểm vàng nút giật %d", self.trang_thai, kq["vang"])
+            now = time.monotonic()
+            moc, dem = getattr(self, "moc_fps", (now, self.dem_khung))
+            fps = (self.dem_khung - dem) / (now - moc) if now > moc else 0
+            self.moc_fps = (now, self.dem_khung)
+            self.log.info("[%s] không thấy khung kéo; điểm vàng nút giật %d; %.1f khung/giây", self.trang_thai, kq["vang"], fps)
 
     def _dieu_khien(self, now, kq):
         c = self.cfg
@@ -1038,11 +1045,14 @@ class AutoCauCa:
                     return
             nen = sorted(self.nen_vang)[len(self.nen_vang) // 2] if self.nen_vang else 0
             if kq["vang"] - nen >= c["nguong_ca_can"]:
-                time.sleep(random.uniform(*c["phan_ung_ms"]) / 1000)
+                cho = random.uniform(*c["phan_ung_ms"]) / 1000
+                time.sleep(cho)
                 self.phim.bam(c["phim_giat"])
                 self.thong_ke["giat"] += 1
                 self.trang_thai, self.luc_giat = self.SAU_GIAT, time.monotonic()
-                self.log.info("Cá cắn (vàng %d, nền %d) -> giật", kq["vang"], nen)
+                self.anh_luc_can, self.anh_sau_giat = getattr(self, "anh_cuoi", None), None
+                self.log.info("Cá cắn (vàng %d, nền %d) -> giật sau %.0f ms (từ lúc thấy %.0f ms)",
+                              kq["vang"], nen, cho * 1000, (self.luc_giat - now) * 1000)
             elif now - self.luc_tha > c["cho_ca_toi_da_giay"]:
                 self.thong_ke["het_gio"] += 1
                 self.phim.bam(c["phim_giat"])  # thu cần lại để thả lần mới
@@ -1052,8 +1062,16 @@ class AutoCauCa:
             if kq["keo"]:
                 self.trang_thai, self.thay_keo, self.con = self.KEO, now, None
                 self.log.info("Khung kéo cá hiện ra")
-            elif now - self.luc_giat > 3.0:
+            else:
+                if self.anh_sau_giat is None and now - self.luc_giat > 0.6:
+                    self.anh_sau_giat = getattr(self, "anh_cuoi", None)
+            if self.trang_thai == self.SAU_GIAT and now - self.luc_giat > 3.0:
                 self._ghi_hong("Giật xong không thấy khung kéo (giật trễ hoặc khung khác kiểu)")
+                self.so_anh_giat_hong = getattr(self, "so_anh_giat_hong", 0) + 1
+                if self.so_anh_giat_hong <= 6:  # đủ để xem vì sao, không làm đầy ổ đĩa
+                    ten = [self._luu(a, t) for a, t in ((self.anh_luc_can, "giat_hong_luc_can"),
+                                                         (self.anh_sau_giat, "giat_hong_sau_giat")) if a is not None]
+                    self.log.info("Đã lưu ảnh lúc cá cắn và sau khi giật: %s", ", ".join(ten))
                 self._ve_nghi()
         elif self.trang_thai == self.KEO:
             k = kq["keo"]
