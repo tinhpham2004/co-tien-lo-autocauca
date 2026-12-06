@@ -1,0 +1,69 @@
+{
+  "cua_so_game": [
+    "Cổ Tiên Lộ"
+  ],
+  "cua_so_bo_qua": [
+    "wiki"
+  ],
+  "chuong_trinh_game": [
+    "brave.exe",
+    "msedge.exe",
+    "chrome.exe",
+    "firefox.exe",
+    "coccoc.exe",
+    "opera.exe"
+  ],
+  "phim_bat_tat": "F8",
+  "phim_chup": "F9",
+  "phim_thoat": "F10",
+  "phim_tha_cau": "F",
+  "phim_giat": "F",
+  "phim_cuon": "R",
+  "phim_trai": "A",
+  "phim_phai": "D",
+  "dao_huong_ad": false,
+  "nguong_nghieng_ca": 0.15,
+  "nguong_ca_can": 400,
+  "phan_ung_ms": [
+    150,
+    380
+  ],
+  "nha_khi_sap_vung": true,
+  "nha_them_sau_vung_giay": 0.5,
+  "nha_khi_cang": 0.55,
+  "nha_khi_cang_thap_nhat": 0.1,
+  "tang_vot_moi_giay": 0.6,
+  "nha_khi_cang_dau": 0.15,
+  "khoang_cuon_lai": 0.15,
+  "nghi_giua_lan_giay": [
+    2.5,
+    4.5
+  ],
+  "cho_ca_toi_da_giay": 90,
+  "dung_sau_lan_hong_lien_tiep": 5,
+  "dung_sau_phut": 0,
+  "vung_nut_giat": [
+    0.3,
+    0.35,
+    0.7,
+    0.97
+  ],
+  "vung_khung_keo": [
+    0.4,
+    0.08,
+    1.0,
+    0.92
+  ],
+  "sai_mau_thanh": 14,
+  "sai_mau_chu": 34,
+  "file_log": "autocauca.log",
+  "diem_ca_toi_thieu": 60,
+  "kiem_tra_khung_cho": true,
+  "tu_thay_moi": true,
+  "phim_tui": "B",
+  "chu_tim_moi": "giun",
+  "lech_nut_dung_toi_da": 25,
+  "nha_khi_cang_dau_ca_manh": 0.1,
+  "nha_khi_cang_ca_manh": 0.2,
+  "vien_ca_manh": 40
+}

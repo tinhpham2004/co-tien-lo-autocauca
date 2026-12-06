@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Cổ Tiên Lộ (giả lập câu cá)</title>
+<!--
+  Trang giả lập để thử autocauca.py mà không vào game thật.
+  Khung chờ cá, nút Giật và khung "Kéo cá" chép đúng bố cục / màu / hình từ mã giao diện của game.
+  Phần "máy chủ" (lúc nào cá cắn, vùng, lao, dây căng bao nhiêu) là luật tự đặt, không phải luật thật.
+  Phím: F thả câu / giật; giữ R (hoặc Space) cuốn dây; giữ A / D kéo cần.
+  Kết quả ghi lên tiêu đề tab để script thử đọc được.
+-->
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;font-family:"Segoe UI",Tahoma,sans-serif}
+  body{background:linear-gradient(#2d4a2a,#3d5a30 55%,#2a6a78 55%,#1f5866)}
+  #the{position:fixed;left:12px;top:10px;color:#f2ead3;font-size:14px;text-shadow:0 1px 2px #000}
+  @keyframes cgGiatNay{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+  @keyframes cgPhaoNhap{0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}}
+  @keyframes cgVungLac{0%,100%{margin-left:-2px}50%{margin-left:2px}}
+  @keyframes cgCaLac{0%,100%{margin-left:-3px}50%{margin-left:3px}}
+</style>
+</head>
+<body>
+<div id="the"></div>
+<div id="goc"></div>
+<script>
+const KIT = 'https://cotienlo.com/assets/ui/kit_su_kien/';
+const RF = s => s < .55 ? '#4fc08d' : s < .8 ? '#f2c14e' : '#e2553f';
+const LF = {nho:'#d8f4ff', vua:'#9be8ff', hiem:'#ffd84a'};
+const tk = {ca:0, dut:0, thoat:0, tre:0, som:0};
+let st = {pha:'nghi'};          // nghi | cho | can | keo
+let giu = false, keo = 0;       // phím R, hướng kéo cần (A=-1, D=+1)
+const ngauNhien = (a,b) => a + Math.random()*(b-a);
+
+function tieuDe(){ document.title = `Cổ Tiên Lộ (giả lập câu cá) | ca=${tk.ca} dut=${tk.dut} thoat=${tk.thoat} tre=${tk.tre} som=${tk.som}`; }
+function thongBao(t){ document.getElementById('the').textContent = t; }
+
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (e.repeat) return;
+  if (k === 'f') {
+    if (st.pha === 'nghi') { st = {pha:'cho', luc:performance.now(), can:performance.now()+ngauNhien(3000,7000), moThu:false}; thongBao('Đã thả câu'); }
+    else if (st.pha === 'cho') { tk.som++; st = {pha:'nghi'}; thongBao('Giật sớm, mất mồi'); }
+    else if (st.pha === 'can') { batDauKeo(); }
+  }
+  if (k === 'r' || k === ' ') giu = true;
+  if (k === 'a') keo = -1;
+  if (k === 'd') keo = 1;
+});
+addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'r' || k === ' ') giu = false;
+  if (k === 'a' && keo === -1) keo = 0;
+  if (k === 'd' && keo === 1) keo = 0;
+});
+
+function batDauKeo(){
+  st = {pha:'keo', cang:.2, tienDo:0, vung:0, ca:0, conLai:30, co:['nho','vua','hiem'][Math.floor(Math.random()*3)],
+        suKien:performance.now()+ngauNhien(1500,3000), hetSuKien:0, loai:null};
+}
+
+let truoc = performance.now();
+function tick(){
+  const now = performance.now(), dt = Math.min(.1, (now-truoc)/1000); truoc = now;
+  if (st.pha === 'cho') {
+    if (!st.moThu && now > st.can - 1500) st.moThu = true;
+    if (now >= st.can) { st.pha = 'can'; st.hetCan = now + 1300; }
+  } else if (st.pha === 'can') {
+    if (now > st.hetCan) { tk.tre++; st = {pha:'nghi'}; thongBao('Giật trễ, cá thoát'); }
+  } else if (st.pha === 'keo') {
+    // sự kiện: báo vùng -> vùng, hoặc lao trái / phải
+    if (!st.loai && now >= st.suKien) {
+      st.loai = Math.random() < .5 ? 'vung' : 'lao';
+      if (st.loai === 'vung') { st.vung = 1; st.mocVung = now + 800; st.hetSuKien = now + 2000; }
+      else { st.ca = Math.random() < .5 ? -1 : 1; st.hetSuKien = now + 1600; }
+    }
+    if (st.loai === 'vung' && st.vung === 1 && now >= st.mocVung) st.vung = 2;
+    if (st.loai && now >= st.hetSuKien) { st.loai = null; st.vung = 0; st.ca = 0; st.suKien = now + ngauNhien(1500,3200); }
+    // luật dây (tự đặt)
+    let d = giu ? .22 : -.35;
+    if (giu && st.vung === 2) d += 1.1;
+    if (st.ca !== 0) d += (keo === -st.ca) ? -.05 : (keo === st.ca ? .55 : .3);
+    st.cang = Math.max(0, st.cang + d*dt);
+    if (giu && st.vung !== 2) st.tienDo += (st.ca !== 0 && keo !== -st.ca ? .02 : .09) * dt;
+    st.conLai -= dt;
+    if (st.cang >= 1) { tk.dut++; st = {pha:'nghi'}; thongBao('Đứt dây'); }
+    else if (st.tienDo >= 1) { tk.ca++; st = {pha:'nghi'}; thongBao('Câu được cá!'); }
+    else if (st.conLai <= 0) { tk.thoat++; st = {pha:'nghi'}; thongBao('Kéo lâu quá, cá thoát'); }
+  }
+  ve(); tieuDe();
+  requestAnimationFrame(tick);
+}
+
+function ve(){
+  const goc = document.getElementById('goc');
+  let html = '';
+  if (st.pha === 'cho' || st.pha === 'can') {
+    const c = st.pha === 'can', l = 22, moThu = st.pha === 'cho' && st.moThu;
+    // nút Giật (component Dh, bản máy tính)
+    html += `<button style="position:fixed;z-index:30;cursor:pointer;border-radius:50%;border:none;padding:0;width:88px;height:88px;left:50%;bottom:calc(${l}% + 64px);margin-left:-44px;background:url(${KIT}${c?'cau_nut_giat':'cau_nut_phao'}.webp) center / contain no-repeat;opacity:${c?1:.82};filter:${c?'drop-shadow(0 0 12px #ffd27a)':'drop-shadow(0 2px 4px rgba(0,0,0,.6))'};${c?'animation:cgGiatNay .5s ease-in-out infinite':''}">
+      <span style="position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);font-weight:800;font-size:${c?16:13}px;color:${c?'#fff1a8':'#fff1cc'};text-shadow:0 1px 2px #000,0 0 4px #000;white-space:nowrap">${c?'GIẬT!':'Giật'}<span style="font-size:11px;opacity:.85"> F</span></span></button>`;
+    html += `<div style="position:fixed;z-index:30;left:50%;bottom:${l}%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;min-height:46px;box-sizing:border-box;max-width:460px;border-style:solid;border-color:transparent;border-width:0 22px;border-image:url(${KIT}cau_bien.webp) 0 52 0 52 fill / 0 22px stretch;color:#3a2412;filter:drop-shadow(0 2px 4px rgba(0,0,0,.55))">
+      <img src="https://cotienlo.com/assets/ui/phao_cau.png" style="width:28px;height:28px;image-rendering:pixelated;flex:none;${c||moThu?'animation:cgPhaoNhap .25s linear infinite':''}">
+      <div style="display:grid"><span style="font-size:13px;font-weight:800;color:${c?'#b3261e':moThu?'#1d5788':'#3a2412'};white-space:nowrap">${c?'Cá cắn! Giật ngay!':moThu?'Phao nhấp… cá đang mổ thử.':'Đang chờ cá… nhìn phao'}</span>
+      <span style="font-size:11px;color:#6b5236;white-space:nowrap">Còn 7 mồi</span></div></div>`;
+  }
+  if (st.pha === 'keo') {
+    // khung kéo cá (component HF, bản máy tính, không gọn)
+    const s = Math.max(0, Math.min(1, st.cang)), c = Math.max(0, Math.min(1, st.tienDo)), l = st.vung, u = st.ca;
+    const p = LF[st.co];
+    const m = l === 2 ? ['Cá vùng! Nhả dây!', '#b3261e'] : l === 1 ? ['Cá sắp vùng…', '#8a5a08']
+            : u === 0 ? ['Giữ để cuốn dây', '#6b5236'] : [u > 0 ? 'Cá lao sang phải, kéo cần sang trái!' : 'Cá lao sang trái, kéo cần sang phải!', '#1d5788'];
+    const h = 360, g = h/640, bw = `${Math.round(62*g)}px ${Math.round(104*g)}px ${Math.round(52*g)}px ${Math.round(104*g)}px`;
+    html += `<div style="position:fixed;z-index:30;user-select:none;width:${h}px;box-sizing:border-box;right:4%;top:50%;transform:translateY(-50%);border-style:solid;border-color:transparent;border-width:${bw};border-image:url(${KIT}cau_khung.webp) 62 104 52 104 fill / ${bw} stretch;color:#3a2412;filter:drop-shadow(0 3px 6px rgba(0,0,0,.55));${l===2?'animation:cgVungLac .28s ease-in-out infinite':''}">
+      <div style="margin:${Math.round(-6*g)}px ${Math.round(-6*g)}px ${Math.round(-4*g)}px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><span style="color:#7a1c12;font-weight:800;font-size:14px">Kéo cá</span><span style="font-size:12px;font-weight:700">${Math.ceil(st.conLai)}s</span></div>
+        <div style="position:relative;width:100%;aspect-ratio:480 / 96;background:url(${KIT}cau_mang.webp) center / 100% 100% no-repeat">
+          <img src="${KIT}cau_bong_ca.webp" style="position:absolute;top:52%;left:calc(${24+(1-c)*62}% + ${u*5}px);height:62%;transform:translate(-50%,-50%) rotate(${-90+u*16}deg);filter:drop-shadow(0 0 4px ${p});${l===2?'animation:cgCaLac .12s linear infinite':''}"></div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;margin:4px 0 1px;font-weight:700"><span>Lực căng</span><span style="color:${s<.55?'#2e6b3f':s<.8?'#8a5a08':'#b3261e'}">${Math.round(s*100)}%</span></div>
+        <div style="position:relative;width:100%;aspect-ratio:480 / 106">
+          <img src="${KIT}cau_ong.webp" style="position:absolute;inset:0;width:100%;height:100%">
+          <div style="position:absolute;left:17.5%;right:17.5%;top:41%;bottom:31%;border-radius:999px;overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.6)">
+            <div style="position:absolute;left:0;top:0;bottom:0;width:${Math.max(2,s*100)}%;background:${RF(s)};box-shadow:inset 0 2px 0 rgba(255,255,255,.35)"></div>
+            <div style="position:absolute;left:80%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.85)"></div></div></div>
+        <div style="min-height:20px;margin-top:4px;text-align:center;font-weight:800;font-size:13px;color:${m[1]}">${m[0]}</div>
+        <div style="font-size:10.5px;opacity:.7;text-align:center">R / chuột: cuốn · A / D: kéo cần</div>
+      </div></div>`;
+  }
+  goc.innerHTML = html;
+}
+// #tinh&u=1&cang=0.5&tien=0.3&vung=0 : đứng yên ở khung kéo (để đo ảnh)
+if (location.hash.startsWith('#tinh')) {
+  const q = new URLSearchParams(location.hash.slice(6));
+  batDauKeo();
+  Object.assign(st, {ca:+(q.get('u')||0), cang:+(q.get('cang')||.4), tienDo:+(q.get('tien')||.3), vung:+(q.get('vung')||0), co:q.get('co')||'nho'});
+  ve(); tieuDe();
+} else { tieuDe(); requestAnimationFrame(tick); }
+</script>
+</body>
+</html>

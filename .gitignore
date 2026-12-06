@@ -1,0 +1,10 @@
+__pycache__/
+*.log
+anh_chan_doan/
+test/anh/
+test/*.log
+build/
+*.exe
+test/*.txt
+*.zip
+dist/
