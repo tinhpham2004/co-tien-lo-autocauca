@@ -932,7 +932,7 @@ class AutoCauCa:
                     self.log.info("Màn hình console: %s", viec)
                     self.cho_ve_lai_den = now + 5.0  # chờ trình duyệt vẽ lại game theo cỡ mới
         o_game = o_game and not khoa
-        if not khoa and user32.GetSystemMetrics(0x1000):  # đang trong Remote Desktop: nhớ cỡ màn hình
+        if o_game and user32.GetSystemMetrics(0x1000):  # đang trong Remote Desktop, game ở trước: nhớ cỡ màn hình
             co_rdp = (user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
             if co_rdp != getattr(self, "do_phan_giai_rdp", None):
                 self.do_phan_giai_rdp = co_rdp
@@ -986,19 +986,19 @@ class AutoCauCa:
         self.dem_khung = getattr(self, "dem_khung", 0) + 1
         self.kq_cuoi = kq  # cho cửa sổ điều khiển xem
         if self.trang_thai == self.KEO and not kq["keo"] and not getattr(self, "da_chup_mat", False):
-            self.da_chup_mat = True  # mỗi lần kéo chụp 1 ảnh lúc mất khung, để xem vì sao
+            self.da_chup_mat = True  # mỗi lần kéo chụp 1 ảnh lúc mất khung (10 lần đầu), để xem vì sao
             ten = thu_muc_goc() / "anh_chan_doan" / time.strftime("mat_khung_%H%M%S.png")
-            ten.parent.mkdir(exist_ok=True)
-            luu_png(ten, anh)
+            if self._con_luu("mat_khung", 10):
+                luu_png(ten, anh)
             kn = kq.get("keo_nghi")
-            self.log.info("Mất khung kéo, đã lưu %s. Thanh nghi ngờ: %s", ten.name,
+            self.log.info("Mất khung kéo (%s). Thanh nghi ngờ: %s", ten.name if ten.exists() else "không lưu ảnh",
                           {k: kn[k] for k in ("x0", "y0", "y1", "cao", "mau", "diem_ca")} if kn else "không thấy thanh")
         if kq["keo"]:
             self.da_chup_mat = False
             if self.trang_thai == self.KEO and not getattr(self, "con", None):
                 # mỗi con chụp 1 ảnh khung kéo lúc đầu: để sau này nhận phẩm cá qua màu viền bóng cá
-                ten = thu_muc_goc() / "anh_chan_doan" / time.strftime("dau_keo_%H%M%S.png")
-                luu_png(ten, anh)
+                if self._con_luu("dau_keo", 10):
+                    luu_png(thu_muc_goc() / "anh_chan_doan" / time.strftime("dau_keo_%H%M%S.png"), anh)
         self._dieu_khien(now, kq)
         if now - self.lan_log >= (0.5 if self.chan_doan or self.trang_thai == self.KEO else 5):
             self.lan_log = now
@@ -1240,7 +1240,15 @@ class AutoCauCa:
             raise _BiNgat("game không còn ở trước")
         return chup(*khung_client(self.hwnd))
 
+    def _con_luu(self, loai, toi_da):
+        """True nếu loại ảnh này chưa lưu đủ toi_da ảnh trong lần chạy này."""
+        dem = self.__dict__.setdefault("so_anh_da_luu", {})
+        dem[loai] = dem.get(loai, 0) + 1
+        return dem[loai] <= toi_da
+
     def _luu(self, anh, ten):
+        if not self._con_luu(ten, 20):
+            return "(không lưu: đã đủ 20 ảnh loại này)"
         p = thu_muc_goc() / "anh_chan_doan" / time.strftime(f"{ten}_%H%M%S.png")
         p.parent.mkdir(exist_ok=True)
         luu_png(p, anh)
