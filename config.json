@@ -67,8 +67,5 @@
   "nha_khi_cang_ca_manh": 0.2,
   "vien_ca_manh": 40,
   "tu_tang_do_phan_giai": true,
-  "do_phan_giai_console": [
-    1920,
-    1080
-  ]
+  "do_phan_giai_console": null
 }

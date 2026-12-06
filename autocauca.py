@@ -203,12 +203,12 @@ def _che_do(i):
     return m if user32.EnumDisplaySettingsW(None, i, ctypes.byref(m)) else None
 
 
-def tang_do_phan_giai(rong, cao, that=True):
-    """Màn hình đang nhỏ hơn rong x cao thì đổi sang chế độ lớn nhất không vượt quá nó.
-    Dùng khi VPS vừa chuyển về màn hình console (sau tscon), thường chỉ còn 1024x768.
-    Trả về chuỗi mô tả việc đã làm, hoặc None nếu không cần đổi."""
+def dat_do_phan_giai(rong, cao, that=True):
+    """Đặt màn hình về chế độ lớn nhất không vượt quá rong x cao (thường chính là rong x cao).
+    Dùng khi VPS vừa chuyển về màn hình console (sau tscon): console thường chỉ 1024x768, game co nhỏ, tool nhận sai.
+    Trả về chuỗi mô tả việc đã làm, hoặc None nếu màn hình đã đúng cỡ."""
     hien = _che_do(0xFFFFFFFF)  # ENUM_CURRENT_SETTINGS
-    if not hien or (hien.dmPelsWidth >= rong and hien.dmPelsHeight >= cao):
+    if not hien:
         return None
     tot, i = None, 0
     while (m := _che_do(i)) is not None:
@@ -217,8 +217,10 @@ def tang_do_phan_giai(rong, cao, that=True):
                 and (tot is None or m.dmPelsWidth * m.dmPelsHeight > tot.dmPelsWidth * tot.dmPelsHeight)):
             tot = m
     cu = f"{hien.dmPelsWidth}x{hien.dmPelsHeight}"
-    if tot is None or tot.dmPelsWidth * tot.dmPelsHeight <= hien.dmPelsWidth * hien.dmPelsHeight:
-        return f"màn hình {cu}, card màn hình không có chế độ nào lớn hơn"
+    if tot is None:
+        return f"màn hình {cu}, card màn hình không có chế độ nào vừa {rong}x{cao}"
+    if (tot.dmPelsWidth, tot.dmPelsHeight) == (hien.dmPelsWidth, hien.dmPelsHeight):
+        return None
     moi = f"{tot.dmPelsWidth}x{tot.dmPelsHeight}"
     if not that:
         return f"(thử) sẽ đổi {cu} -> {moi}"
@@ -800,7 +802,7 @@ CONFIG_MAC_DINH = {
     "kiem_tra_khung_cho": True,
     "tu_thay_moi": True,
     "tu_tang_do_phan_giai": True,
-    "do_phan_giai_console": [1920, 1080],
+    "do_phan_giai_console": None,  # None = đúng cỡ lúc đang Remote Desktop; hoặc [rộng, cao]
     "phim_tui": "B",
     "chu_tim_moi": "giun",
     "lech_nut_dung_toi_da": 25,
@@ -920,13 +922,21 @@ class AutoCauCa:
             self.log.info("Màn hình bị khóa / Remote Desktop đã ngắt: tạm dừng (dùng ngat_rdp.bat để thoát RDP mà vẫn câu)"
                           if khoa else "Màn hình mở lại")
             # VPS vừa chuyển về màn hình console (tscon): thường chỉ 1024x768, game co nhỏ, tool nhận sai.
-            if not khoa and self.cfg["tu_tang_do_phan_giai"] and not user32.GetSystemMetrics(0x1000):  # SM_REMOTESESSION
-                r, c_ = self.cfg["do_phan_giai_console"]
-                viec = tang_do_phan_giai(r, c_)
+            # Đặt về đúng cỡ lúc đang Remote Desktop (game đã câu tốt ở cỡ đó, VPS vẽ cũng nhẹ).
+            # Chỉ làm khi lần chạy này đã thấy Remote Desktop: máy thường không bao giờ bị đổi màn hình.
+            dich = self.cfg["do_phan_giai_console"] or getattr(self, "do_phan_giai_rdp", None)
+            if (not khoa and dich and self.cfg["tu_tang_do_phan_giai"] and getattr(self, "do_phan_giai_rdp", None)
+                    and not user32.GetSystemMetrics(0x1000)):  # SM_REMOTESESSION
+                viec = dat_do_phan_giai(*dich)
                 if viec:
                     self.log.info("Màn hình console: %s", viec)
                     self.cho_ve_lai_den = now + 5.0  # chờ trình duyệt vẽ lại game theo cỡ mới
         o_game = o_game and not khoa
+        if not khoa and user32.GetSystemMetrics(0x1000):  # đang trong Remote Desktop: nhớ cỡ màn hình
+            co_rdp = (user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
+            if co_rdp != getattr(self, "do_phan_giai_rdp", None):
+                self.do_phan_giai_rdp = co_rdp
+                self.log.info("Đang trong Remote Desktop, màn hình %dx%d: tắt Remote Desktop xong sẽ đặt màn hình VPS về cỡ này", *co_rdp)
         if o_game != self.dang_o_game:
             self.dang_o_game = o_game
             if not o_game:
