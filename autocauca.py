@@ -180,6 +180,53 @@ def cua_so_truoc():
     return hwnd, buf.value
 
 
+class DEVMODEW(ctypes.Structure):
+    _fields_ = [("dmDeviceName", wintypes.WCHAR * 32), ("dmSpecVersion", wintypes.WORD), ("dmDriverVersion", wintypes.WORD),
+                ("dmSize", wintypes.WORD), ("dmDriverExtra", wintypes.WORD), ("dmFields", wintypes.DWORD),
+                ("dmPositionX", wintypes.LONG), ("dmPositionY", wintypes.LONG), ("dmDisplayOrientation", wintypes.DWORD),
+                ("dmDisplayFixedOutput", wintypes.DWORD), ("dmColor", ctypes.c_short), ("dmDuplex", ctypes.c_short),
+                ("dmYResolution", ctypes.c_short), ("dmTTOption", ctypes.c_short), ("dmCollate", ctypes.c_short),
+                ("dmFormName", wintypes.WCHAR * 32), ("dmLogPixels", wintypes.WORD), ("dmBitsPerPel", wintypes.DWORD),
+                ("dmPelsWidth", wintypes.DWORD), ("dmPelsHeight", wintypes.DWORD), ("dmDisplayFlags", wintypes.DWORD),
+                ("dmDisplayFrequency", wintypes.DWORD), ("dmICMMethod", wintypes.DWORD), ("dmICMIntent", wintypes.DWORD),
+                ("dmMediaType", wintypes.DWORD), ("dmDitherType", wintypes.DWORD), ("dmReserved1", wintypes.DWORD),
+                ("dmReserved2", wintypes.DWORD), ("dmPanningWidth", wintypes.DWORD), ("dmPanningHeight", wintypes.DWORD)]
+
+
+user32.EnumDisplaySettingsW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(DEVMODEW))
+user32.ChangeDisplaySettingsW.argtypes = (ctypes.POINTER(DEVMODEW), wintypes.DWORD)
+
+
+def _che_do(i):
+    m = DEVMODEW()
+    m.dmSize = ctypes.sizeof(DEVMODEW)
+    return m if user32.EnumDisplaySettingsW(None, i, ctypes.byref(m)) else None
+
+
+def tang_do_phan_giai(rong, cao, that=True):
+    """Màn hình đang nhỏ hơn rong x cao thì đổi sang chế độ lớn nhất không vượt quá nó.
+    Dùng khi VPS vừa chuyển về màn hình console (sau tscon), thường chỉ còn 1024x768.
+    Trả về chuỗi mô tả việc đã làm, hoặc None nếu không cần đổi."""
+    hien = _che_do(0xFFFFFFFF)  # ENUM_CURRENT_SETTINGS
+    if not hien or (hien.dmPelsWidth >= rong and hien.dmPelsHeight >= cao):
+        return None
+    tot, i = None, 0
+    while (m := _che_do(i)) is not None:
+        i += 1
+        if (m.dmPelsWidth <= rong and m.dmPelsHeight <= cao and m.dmBitsPerPel == hien.dmBitsPerPel
+                and (tot is None or m.dmPelsWidth * m.dmPelsHeight > tot.dmPelsWidth * tot.dmPelsHeight)):
+            tot = m
+    cu = f"{hien.dmPelsWidth}x{hien.dmPelsHeight}"
+    if tot is None or tot.dmPelsWidth * tot.dmPelsHeight <= hien.dmPelsWidth * hien.dmPelsHeight:
+        return f"màn hình {cu}, card màn hình không có chế độ nào lớn hơn"
+    moi = f"{tot.dmPelsWidth}x{tot.dmPelsHeight}"
+    if not that:
+        return f"(thử) sẽ đổi {cu} -> {moi}"
+    tot.dmFields = 0x80000 | 0x100000  # DM_PELSWIDTH | DM_PELSHEIGHT
+    kq = user32.ChangeDisplaySettingsW(ctypes.byref(tot), 0)  # 0 = chỉ đổi tạm, không lưu
+    return f"đổi độ phân giải {cu} -> {moi}" + ("" if kq == 0 else f" KHÔNG được (mã {kq})")
+
+
 def man_hinh_khoa():
     """True khi phiên Windows bị khóa hoặc Remote Desktop đã ngắt (không dùng tscon):
     lúc đó chụp màn hình ra đen và SendInput không tới game."""
@@ -749,6 +796,8 @@ CONFIG_MAC_DINH = {
     "file_log": "autocauca.log",
     "kiem_tra_khung_cho": True,
     "tu_thay_moi": True,
+    "tu_tang_do_phan_giai": True,
+    "do_phan_giai_console": [1920, 1080],
     "phim_tui": "B",
     "chu_tim_moi": "giun",
     "lech_nut_dung_toi_da": 25,
@@ -867,6 +916,13 @@ class AutoCauCa:
             self.man_khoa = khoa
             self.log.info("Màn hình bị khóa / Remote Desktop đã ngắt: tạm dừng (dùng ngat_rdp.bat để thoát RDP mà vẫn câu)"
                           if khoa else "Màn hình mở lại")
+            # VPS vừa chuyển về màn hình console (tscon): thường chỉ 1024x768, game co nhỏ, tool nhận sai.
+            if not khoa and self.cfg["tu_tang_do_phan_giai"] and not user32.GetSystemMetrics(0x1000):  # SM_REMOTESESSION
+                r, c_ = self.cfg["do_phan_giai_console"]
+                viec = tang_do_phan_giai(r, c_)
+                if viec:
+                    self.log.info("Màn hình console: %s", viec)
+                    self.cho_ve_lai_den = now + 5.0  # chờ trình duyệt vẽ lại game theo cỡ mới
         o_game = o_game and not khoa
         if o_game != self.dang_o_game:
             self.dang_o_game = o_game
@@ -1081,9 +1137,10 @@ class AutoCauCa:
     def _tiep_tuc(self, now):
         """Vừa hết tạm dừng: nếu đang chờ cá thì xét lại từ đầu (khung chờ còn thì chờ tiếp, mất thì thả lại),
         để thời gian tạm dừng không bị tính là 'thả câu mà không thấy khung chờ' (= hết mồi)."""
-        if self.trang_thai == self.CHO:
+        if self.trang_thai in (self.CHO, self.NGHI):
+            # đợi game vẽ lại cho xong rồi mới xét khung chờ: bấm F khi cần còn ngoài nước là giật sớm, mất mồi
             self.trang_thai, self.vua_bat = self.NGHI, True
-            self.het_nghi = now + 1.0
+            self.het_nghi = max(getattr(self, "het_nghi", 0), now + 3.0, getattr(self, "cho_ve_lai_den", 0))
 
     def _het_moi(self):
         c = self.cfg

@@ -112,7 +112,7 @@ Bình thường, bấm X đóng Remote Desktop thì Windows khóa phiên làm vi
 
 Cách khác, không cần cài gì: muốn thoát thì chạy **`ngat_rdp.bat`** thay cho bấm X. (nằm cạnh file exe). File này tự xin quyền admin, rồi chuyển phiên đang dùng về màn hình console của VPS bằng `tscon`. Remote Desktop tự ngắt nhưng Windows không khóa phiên, game vẫn được vẽ và vẫn nhận phím. Lần sau kết nối RDP lại như bình thường.
 
-- Sau khi chuyển về console, độ phân giải màn hình VPS có thể nhỏ đi. Mở nhật ký xem dòng "Cỡ vùng game": nếu nhỏ hơn 1260×750 thì tool sẽ báo, và có thể nhận sai.
+- Chuyển về console xong, màn hình VPS thường chỉ còn 1024×768. Game co nhỏ lại, tool nhận sai rồi tự tắt (đã gặp thật 06/12). Vì vậy khi màn hình mở lại mà không còn Remote Desktop, tool tự đặt độ phân giải về `do_phan_giai_console` (mặc định 1920×1080, chỉ đổi tạm, khởi động lại máy là mất), rồi đợi 5 giây cho game vẽ lại xong mới câu tiếp. Tắt bằng `tu_tang_do_phan_giai`. Nhật ký sẽ ghi "Màn hình console: đổi độ phân giải …".
 - Nếu chưa cài `cai_giu_game.bat` mà lỡ bấm X, chỉ cần kết nối lại. Tool chờ game hiện hình rồi tự câu tiếp, không cần bấm Bật lại. Nếu bảng báo "Đang tắt" thì bấm Bật.
 
 ## Khi chạy với game thật lần đầu
