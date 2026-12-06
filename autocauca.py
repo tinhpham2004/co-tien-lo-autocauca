@@ -802,6 +802,7 @@ CONFIG_MAC_DINH = {
     "kiem_tra_khung_cho": True,
     "tu_thay_moi": True,
     "tu_tang_do_phan_giai": True,
+    "luu_anh_chan_doan": False,  # tự lưu ảnh + file CSV lúc kéo để dò lỗi; F9 vẫn chụp khi tự bấm
     "do_phan_giai_console": None,  # None = đúng cỡ lúc đang Remote Desktop; hoặc [rộng, cao]
     "phim_tui": "B",
     "chu_tim_moi": "giun",
@@ -1120,7 +1121,8 @@ class AutoCauCa:
                 if self.so_anh_giat_hong <= 6:  # đủ để xem vì sao, không làm đầy ổ đĩa
                     ten = [self._luu(a, t) for a, t in ((self.anh_luc_can, "giat_hong_luc_can"),
                                                          (self.anh_sau_giat, "giat_hong_sau_giat")) if a is not None]
-                    self.log.info("Đã lưu ảnh lúc cá cắn và sau khi giật: %s", ", ".join(ten))
+                    if self.cfg["luu_anh_chan_doan"]:
+                        self.log.info("Đã lưu ảnh lúc cá cắn và sau khi giật: %s", ", ".join(ten))
                 self._ve_nghi()
         elif self.trang_thai == self.KEO:
             k = kq["keo"]
@@ -1241,14 +1243,16 @@ class AutoCauCa:
         return chup(*khung_client(self.hwnd))
 
     def _con_luu(self, loai, toi_da):
-        """True nếu loại ảnh này chưa lưu đủ toi_da ảnh trong lần chạy này."""
+        """True nếu được lưu ảnh chẩn đoán (công tắc luu_anh_chan_doan) và loại này chưa đủ toi_da ảnh lần chạy này."""
+        if not self.cfg["luu_anh_chan_doan"]:
+            return False
         dem = self.__dict__.setdefault("so_anh_da_luu", {})
         dem[loai] = dem.get(loai, 0) + 1
         return dem[loai] <= toi_da
 
     def _luu(self, anh, ten):
         if not self._con_luu(ten, 20):
-            return "(không lưu: đã đủ 20 ảnh loại này)"
+            return "(không lưu ảnh)"
         p = thu_muc_goc() / "anh_chan_doan" / time.strftime(f"{ten}_%H%M%S.png")
         p.parent.mkdir(exist_ok=True)
         luu_png(p, anh)
@@ -1316,6 +1320,8 @@ class AutoCauCa:
 
     def _ghi_csv(self, now, k, cuon, huong):
         """Mỗi khung hình lúc kéo ghi một dòng: để xem lực căng thay đổi thế nào với từng loại cá."""
+        if not self.cfg["luu_anh_chan_doan"]:
+            return
         p = thu_muc_goc() / "anh_chan_doan" / time.strftime("keo2_%Y%m%d.csv")
         p.parent.mkdir(exist_ok=True)
         moi = not p.exists()

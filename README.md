@@ -104,6 +104,10 @@ Nếu vẫn đứt dây với cá cam, hạ `nha_khi_cang_ca_manh` và `nha_khi_
 - Không đổi zoom của trình duyệt (Ctrl + / Ctrl −). Hình mẫu nút Dùng được chụp ở zoom 100%.
 - Cửa sổ game phải hiện ra và ở trước. Không được thu nhỏ xuống thanh tác vụ, không để cửa sổ khác che lên.
 
+## Ảnh chẩn đoán
+
+Mặc định tool **không tự lưu ảnh** và không ghi file CSV lực căng (từ v1.8). Khi cần gửi lỗi để dò, bật "Tự lưu ảnh chẩn đoán" trên bảng điều khiển (`luu_anh_chan_doan`). Lúc đó tool lưu ảnh vào `anh_chan_doan/`, mỗi loại tối đa 10–20 ảnh mỗi lần chạy. Phím F9 vẫn chụp một ảnh khi bạn tự bấm. File nhật ký tự xoay vòng, tổng tối đa khoảng 6 MB.
+
 ## Treo trên VPS (Remote Desktop)
 
 Bình thường, bấm X đóng Remote Desktop thì Windows khóa phiên làm việc: game ngừng vẽ hình, phím không tới game.

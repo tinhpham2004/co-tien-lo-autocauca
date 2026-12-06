@@ -46,6 +46,7 @@ NHOM = [
     ]),
     ("Mồi và tự tắt", [
         ("tu_thay_moi", "Hết mồi thì tự dùng hộp mồi trong túi", "co", None),
+        ("luu_anh_chan_doan", "Tự lưu ảnh chẩn đoán (chỉ bật khi cần gửi lỗi)", "co", None),
         ("tu_tang_do_phan_giai", "VPS: tắt Remote Desktop xong thì đặt màn hình về cỡ lúc đang Remote Desktop", "co", None),
         ("chu_tim_moi", "Chữ gõ vào ô tìm của túi", "chu", None),
         ("dung_sau_lan_hong_lien_tiep", "Tự tắt sau ngần ấy lần hỏng liên tiếp", "so", (1, 50, 1)),
