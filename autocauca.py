@@ -80,6 +80,10 @@ user32.SendInput.restype = wintypes.UINT
 user32.MapVirtualKeyW.argtypes = (wintypes.UINT, wintypes.UINT)
 user32.MapVirtualKeyW.restype = wintypes.UINT
 user32.GetForegroundWindow.restype = wintypes.HWND
+user32.OpenInputDesktop.restype = wintypes.HANDLE
+user32.OpenInputDesktop.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+user32.SwitchDesktop.argtypes = (wintypes.HANDLE,)
+user32.CloseDesktop.argtypes = (wintypes.HANDLE,)
 user32.GetWindowTextLengthW.argtypes = (wintypes.HWND,)
 user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
 user32.GetClientRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
@@ -174,6 +178,18 @@ def cua_so_truoc():
     buf = ctypes.create_unicode_buffer(n + 1)
     user32.GetWindowTextW(hwnd, buf, n + 1)
     return hwnd, buf.value
+
+
+def man_hinh_khoa():
+    """True khi phiên Windows bị khóa hoặc Remote Desktop đã ngắt (không dùng tscon):
+    lúc đó chụp màn hình ra đen và SendInput không tới game."""
+    h = user32.OpenInputDesktop(0, False, 0x0100)  # DESKTOP_SWITCHDESKTOP
+    if not h:
+        return True
+    try:
+        return not user32.SwitchDesktop(h)
+    finally:
+        user32.CloseDesktop(h)
 
 
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -791,6 +807,8 @@ class AutoCauCa:
         self.hong_lien_tiep = 0
         self._ve_nghi(0)
         self.dang_o_game = None
+        self.man_khoa = False
+        self.anh_den = False
         self.hwnd_da_xet, self.ct_hop_le = None, False
         self.nho = {}
         self.lan_log = 0.0
@@ -844,10 +862,18 @@ class AutoCauCa:
                 self.log.info("Cửa sổ %r thuộc %s, không có trong chuong_trinh_game: bỏ qua",
                               tieu_de[:40], ten_chuong_trinh(hwnd) or "?")
         o_game = o_game and self.ct_hop_le
+        khoa = man_hinh_khoa()
+        if khoa != self.man_khoa:
+            self.man_khoa = khoa
+            self.log.info("Màn hình bị khóa / Remote Desktop đã ngắt: tạm dừng (dùng ngat_rdp.bat để thoát RDP mà vẫn câu)"
+                          if khoa else "Màn hình mở lại")
+        o_game = o_game and not khoa
         if o_game != self.dang_o_game:
             self.dang_o_game = o_game
             if not o_game:
                 self.phim.nha_het()
+            else:
+                self._tiep_tuc(now)
             self.luc_thay_cho = now  # vừa quay lại game: chưa biết khung chờ còn không
             self.log.info("Cửa sổ trước: %r -> %s", tieu_de[:60], "đúng game" if o_game else "không phải game, tạm dừng")
         chup_ngay = self.nut_chup.vua_nhan()
@@ -857,7 +883,22 @@ class AutoCauCa:
         if not khung or khung[2] < 200 or khung[3] < 200:
             return True
         self.hwnd, self.dien_tich = hwnd, khung[2] * khung[3]
+        if khung[2:] != getattr(self, "co_cu", None):
+            self.co_cu = khung[2:]
+            self.log.info("Cỡ vùng game: %dx%d%s", khung[2], khung[3],
+                          "  (nhỏ hơn 1260x750: chưa thử, có thể nhận sai)" if khung[2] < 1260 or khung[3] < 700 else "")
         anh = chup(*khung)
+        den = int(anh[::8, ::8].max()) < 25  # trình duyệt chưa vẽ hình (vừa mở khóa, vừa khôi phục cửa sổ)
+        if den != self.anh_den:
+            self.anh_den = den
+            if den:
+                self.phim.nha_het()
+                self.log.info("Ảnh chụp game toàn màu đen: tạm dừng tới khi game hiện hình")
+            else:
+                self.log.info("Game hiện hình lại")
+                self._tiep_tuc(now)
+        if den:
+            return True
         if chup_ngay:
             ten = thu_muc_goc() / "anh_chan_doan" / time.strftime("%Y%m%d_%H%M%S.png")
             ten.parent.mkdir(exist_ok=True)
@@ -1037,8 +1078,18 @@ class AutoCauCa:
             self._ghi_csv(now, k, cuon, huong)
 
     # ---- hết mồi: mở túi, tìm hộp mồi, bấm Dùng
+    def _tiep_tuc(self, now):
+        """Vừa hết tạm dừng: nếu đang chờ cá thì xét lại từ đầu (khung chờ còn thì chờ tiếp, mất thì thả lại),
+        để thời gian tạm dừng không bị tính là 'thả câu mà không thấy khung chờ' (= hết mồi)."""
+        if self.trang_thai == self.CHO:
+            self.trang_thai, self.vua_bat = self.NGHI, True
+            self.het_nghi = now + 1.0
+
     def _het_moi(self):
         c = self.cfg
+        if man_hinh_khoa():
+            self._ve_nghi(1.0)
+            return
         if not c["tu_thay_moi"]:
             self._tat_vi("Thả câu mà không thấy khung chờ cá: có lẽ hết mồi (tu_thay_moi đang tắt).")
             return

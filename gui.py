@@ -325,10 +325,13 @@ class CuaSo:
 
         if t.dang_bat:
             self.nut_bat.configure(text="■  TẮT", bg="#c62828", activebackground="#8e0000")
-            if t.dang_o_game:
+            if t.dang_o_game and getattr(t, "anh_den", False):
+                self.nhan_tt.configure(text="Tạm dừng: game đang màn hình đen")
+            elif t.dang_o_game:
                 self.nhan_tt.configure(text=f"Đang chạy · {t.trang_thai}")
             else:
-                self.nhan_tt.configure(text="Đang chờ: click vào trang game")
+                self.nhan_tt.configure(text="Tạm dừng: màn hình bị khóa / RDP đã ngắt" if getattr(t, "man_khoa", False)
+                                       else "Đang chờ: click vào trang game")
         else:
             self.nut_bat.configure(text="▶  BẬT", bg="#2e7d32", activebackground="#1b5e20")
             self.nhan_tt.configure(text="Đang tắt")

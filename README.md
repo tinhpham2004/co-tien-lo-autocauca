@@ -104,6 +104,15 @@ Nếu vẫn đứt dây với cá cam, hạ `nha_khi_cang_ca_manh` và `nha_khi_
 - Không đổi zoom của trình duyệt (Ctrl + / Ctrl −). Hình mẫu nút Dùng được chụp ở zoom 100%.
 - Cửa sổ game phải hiện ra và ở trước. Không được thu nhỏ xuống thanh tác vụ, không để cửa sổ khác che lên.
 
+## Treo trên VPS (Remote Desktop)
+
+**Không bấm X để đóng Remote Desktop.** Bấm X thì Windows khóa phiên làm việc. Game bị đen màn hình, phím gửi không tới game, và tool chỉ báo "Tạm dừng: màn hình bị khóa".
+
+Muốn thoát mà tool vẫn câu thì chạy **`ngat_rdp.bat`** (nằm cạnh file exe). File này tự xin quyền admin, rồi chuyển phiên đang dùng về màn hình console của VPS bằng `tscon`. Remote Desktop tự ngắt nhưng Windows không khóa phiên, game vẫn được vẽ và vẫn nhận phím. Lần sau kết nối RDP lại như bình thường.
+
+- Sau khi chuyển về console, độ phân giải màn hình VPS có thể nhỏ đi. Mở nhật ký xem dòng "Cỡ vùng game": nếu nhỏ hơn 1260×750 thì tool sẽ báo, và có thể nhận sai.
+- Nếu lỡ bấm X, chỉ cần kết nối lại. Tool chờ game hiện hình rồi tự câu tiếp, không cần bấm Bật lại. Nếu bảng báo "Đang tắt" thì bấm Bật.
+
 ## Khi chạy với game thật lần đầu
 
 Tool mới chỉ được thử trên trang giả lập (`test/gia_lap.html`). Trang này dùng đúng hình, màu và bố cục khung câu của game, còn luật cá cắn / dây căng là tự đặt. Lần đầu vào game thật:
