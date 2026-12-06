@@ -624,11 +624,13 @@ def _khoi_lon_nhat(mat):
 NGUONG_KHUNG_CHO = 2000  # khung chờ cá ~4000–5000 điểm ở mọi cỡ cửa sổ; thông báo giấy khác (vd. "cổ đói") ~600
 
 
-def dem_khung_cho(anh):
+def dem_khung_cho(anh, co=None, goc=(0, 0)):
     """Số điểm màu giấy (#f0cb91) của khung "Đang chờ cá / Cá cắn!" giữa dưới màn hình.
-    Thả câu được thì khung này hiện (~5000 điểm ở 1920x1020); hết mồi thì không. Đếm trên ảnh thu nửa, nhân 4."""
-    h, w = anh.shape[:2]
-    v = anh[int(h * .6):int(h * .95):2, int(w * .35):int(w * .65):2].astype(np.int16)
+    Thả câu được thì khung này hiện (~5000 điểm ở 1920x1020); hết mồi thì không. Đếm trên ảnh thu nửa, nhân 4.
+    anh có thể là một mẩu cắt từ vùng game: co = (cao, rộng) cả vùng game, goc = (x, y) của mẩu trong vùng game."""
+    h, w = co or anh.shape[:2]
+    gx, gy = goc
+    v = anh[int(h * .6) - gy:int(h * .95) - gy:2, int(w * .35) - gx:int(w * .65) - gx:2].astype(np.int16)
     m = (np.abs(v[..., 0] - 240) < 14) & (np.abs(v[..., 1] - 203) < 16) & (np.abs(v[..., 2] - 145) < 20)
     return int(m.sum()) * 4
 
@@ -940,6 +942,9 @@ class AutoCauCa:
         if not khung or khung[2] < 200 or khung[3] < 200:
             return True
         self.hwnd, self.dien_tich = hwnd, khung[2] * khung[3]
+        luc_khung = time.monotonic()
+        if self.dang_bat and not chup_ngay and self.trang_thai == self.CHO:
+            return self._buoc_cho(now, khung, luc_khung)
         if khung[2:] != getattr(self, "co_cu", None):
             self.co_cu = khung[2:]
             self.log.info("Cỡ vùng game: %dx%d%s", khung[2], khung[3],
@@ -990,6 +995,38 @@ class AutoCauCa:
             self._log_chan_doan(kq)
         return True
 
+    def _buoc_cho(self, now, khung, luc_khung):
+        """Lúc chờ cá chỉ cần nút Giật và khung "Đang chờ cá": chụp vùng giữa dưới (~1/4 màn hình),
+        bỏ bước tìm khung kéo. VPS yếu (không card đồ họa) nhanh hơn 4-5 lần mỗi khung."""
+        X, Y, W, H = khung
+        g = self.cfg["vung_nut_giat"]
+        vx0, vy0 = min(g[0], .35), min(g[1], .6)
+        vx1, vy1 = max(g[2], .65), max(g[3], .95)
+        bx0, by0, bx1, by1 = int(vx0 * W), int(vy0 * H), int(vx1 * W), int(vy1 * H)
+        anh = chup(X + bx0, Y + by0, bx1 - bx0, by1 - by0)
+        den = int(anh[::8, ::8].max()) < 25
+        if den != self.anh_den:
+            self.anh_den = den
+            if den:
+                self.phim.nha_het()
+                self.log.info("Ảnh chụp game toàn màu đen: tạm dừng tới khi game hiện hình")
+            else:
+                self.log.info("Game hiện hình lại")
+                self._tiep_tuc(now)
+        if den:
+            return True
+        giat = anh[int(g[1] * H) - by0:int(g[3] * H) - by0, int(g[0] * W) - bx0:int(g[2] * W) - bx0]
+        kq = {"vang": dem_nut_giat(giat), "keo": None, "khung_cho": dem_khung_cho(anh, (H, W), (bx0, by0)),
+              "luc_khung": luc_khung}
+        self.kq_cuoi, self.anh_cuoi = kq, anh
+        self.dem_khung = getattr(self, "dem_khung", 0) + 1
+        self.khung_tu_luc_tha = getattr(self, "khung_tu_luc_tha", 0) + 1
+        self._dieu_khien(now, kq)
+        if now - self.lan_log >= (0.5 if self.chan_doan else 5):
+            self.lan_log = now
+            self._log_chan_doan(kq)
+        return True
+
     def _log_chan_doan(self, kq):
         k = kq["keo"]
         if k:
@@ -1014,7 +1051,7 @@ class AutoCauCa:
             if self.vua_bat and c["kiem_tra_khung_cho"] and kq.get("khung_cho", 0) >= NGUONG_KHUNG_CHO:
                 # đang có cần thả sẵn (khung chờ cá đang hiện): bấm F lúc này là giật sớm, mất mồi
                 self.trang_thai, self.luc_tha = self.CHO, now
-                self.nen_vang, self.max_khung_cho = [], 0
+                self.nen_vang, self.max_khung_cho, self.khung_tu_luc_tha = [], 0, 0
                 self.log.info("Đang có cần thả sẵn: chờ cá cắn, không thả lại")
                 return
             self.vua_bat = False
@@ -1022,7 +1059,7 @@ class AutoCauCa:
                 self.phim.bam(c["phim_tha_cau"])
                 self.thong_ke["tha"] += 1
                 self.trang_thai, self.luc_tha = self.CHO, now
-                self.nen_vang, self.max_khung_cho = [], 0
+                self.nen_vang, self.max_khung_cho, self.khung_tu_luc_tha = [], 0, 0
                 self.log.info("Thả câu (lần %d)", self.thong_ke["tha"])
         elif self.trang_thai == self.CHO:
             self.max_khung_cho = max(self.max_khung_cho, kq.get("khung_cho", 0))
@@ -1030,7 +1067,8 @@ class AutoCauCa:
                 self.nen_vang.append(kq["vang"])
                 return
             # Thả câu được thì khung "Đang chờ cá" hiện ngay. Không hiện = hết mồi (game chỉ báo một dòng chữ).
-            if c["kiem_tra_khung_cho"] and now - self.luc_tha > 2.5 and self.max_khung_cho < NGUONG_KHUNG_CHO:
+            du_nhin = (now - self.luc_tha > 2.5 and getattr(self, "khung_tu_luc_tha", 99) >= 8) or now - self.luc_tha > 10
+            if c["kiem_tra_khung_cho"] and du_nhin and self.max_khung_cho < NGUONG_KHUNG_CHO:
                 self._het_moi()
                 return
             nguong_cho = NGUONG_KHUNG_CHO
@@ -1045,14 +1083,15 @@ class AutoCauCa:
                     return
             nen = sorted(self.nen_vang)[len(self.nen_vang) // 2] if self.nen_vang else 0
             if kq["vang"] - nen >= c["nguong_ca_can"]:
-                cho = random.uniform(*c["phan_ung_ms"]) / 1000
+                tre = time.monotonic() - kq.get("luc_khung", time.monotonic())  # khung hình đã cũ bấy nhiêu
+                cho = max(0.0, random.uniform(*c["phan_ung_ms"]) / 1000 - tre)
                 time.sleep(cho)
                 self.phim.bam(c["phim_giat"])
                 self.thong_ke["giat"] += 1
                 self.trang_thai, self.luc_giat = self.SAU_GIAT, time.monotonic()
                 self.anh_luc_can, self.anh_sau_giat = getattr(self, "anh_cuoi", None), None
-                self.log.info("Cá cắn (vàng %d, nền %d) -> giật sau %.0f ms (từ lúc thấy %.0f ms)",
-                              kq["vang"], nen, cho * 1000, (self.luc_giat - now) * 1000)
+                self.log.info("Cá cắn (vàng %d, nền %d) -> giật sau %.0f ms (từ lúc chụp khung %.0f ms)",
+                              kq["vang"], nen, cho * 1000, (self.luc_giat - kq.get("luc_khung", now)) * 1000)
             elif now - self.luc_tha > c["cho_ca_toi_da_giay"]:
                 self.thong_ke["het_gio"] += 1
                 self.phim.bam(c["phim_giat"])  # thu cần lại để thả lần mới
@@ -1201,7 +1240,7 @@ class AutoCauCa:
         c, hwnd = self.cfg, self.hwnd
         self.phim.bam(c["phim_tui"])
         o = None
-        for _ in range(4):
+        for _ in range(10):
             time.sleep(0.5)
             anh = self._chup_game()
             o = tim_o_tim_tui(anh)
@@ -1220,18 +1259,30 @@ class AutoCauCa:
         go_chu(c["chu_tim_moi"])
         time.sleep(0.7)
         self._chup_game()
-        bam_chuot(hwnd, x0 + 1.05 * hb, y1 + 1.6 * hb)  # ô đầu tiên trong kết quả tìm
-        time.sleep(0.7)
-        anh = self._chup_game()
+        o_dau = (x0 + 1.05 * hb, y1 + 1.6 * hb)  # ô đầu tiên trong kết quả tìm
+        bam_chuot(hwnd, *o_dau)
         # Cửa sổ to: chi tiết món hiện bên phải ô tìm. Cửa sổ nhỏ (bố cục gọn): chi tiết thay chỗ lưới đồ,
         # nút Dùng to hơn. Thử cả hai mẫu trong vùng từ ô tìm trở xuống / sang phải, lấy chỗ khớp nhất.
-        H, W = anh.shape[:2]
-        vung = (x0 - 0.05 * W, y0 - 2 * hb, W, y1 + 0.35 * H)
-        nut = None
-        for ten_mau in ("nut_dung.png", "nut_dung_gon.png"):
-            kq = tim_mau(anh, ten_mau, vung)
-            if kq and (nut is None or kq[2] < nut[2]):
-                nut = kq
+        # Máy chậm (VPS) thì kết quả tìm và chi tiết món hiện trễ: chờ tới 6 giây, giữa chừng bấm lại ô đầu.
+        bat_dau, da_bam_lai, nut = time.monotonic(), False, None
+        while True:
+            time.sleep(0.7)
+            anh = self._chup_game()
+            H, W = anh.shape[:2]
+            vung = (x0 - 0.05 * W, y0 - 2 * hb, W, y1 + 0.35 * H)
+            nut = None
+            for ten_mau in ("nut_dung.png", "nut_dung_gon.png"):
+                kq = tim_mau(anh, ten_mau, vung)
+                if kq and (nut is None or kq[2] < nut[2]):
+                    nut = kq
+            if nut and nut[2] <= c["lech_nut_dung_toi_da"]:
+                break
+            da_lau = time.monotonic() - bat_dau
+            if da_lau > 6.0:
+                break
+            if da_lau > 2.5 and not da_bam_lai:
+                da_bam_lai = True
+                bam_chuot(hwnd, *o_dau)
         if not nut or nut[2] > c["lech_nut_dung_toi_da"]:
             self.log.info("Không thấy nút Dùng (lệch %s), có lẽ hết hộp mồi. Đã lưu %s",
                           "?" if not nut else f"{nut[2]:.0f}", self._luu(anh, "tui_khong_dung"))
