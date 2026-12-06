@@ -106,12 +106,14 @@ Nếu vẫn đứt dây với cá cam, hạ `nha_khi_cang_ca_manh` và `nha_khi_
 
 ## Treo trên VPS (Remote Desktop)
 
-**Không bấm X để đóng Remote Desktop.** Bấm X thì Windows khóa phiên làm việc. Game bị đen màn hình, phím gửi không tới game, và tool chỉ báo "Tạm dừng: màn hình bị khóa".
+Bình thường, bấm X đóng Remote Desktop thì Windows khóa phiên làm việc: game ngừng vẽ hình, phím không tới game.
 
-Muốn thoát mà tool vẫn câu thì chạy **`ngat_rdp.bat`** (nằm cạnh file exe). File này tự xin quyền admin, rồi chuyển phiên đang dùng về màn hình console của VPS bằng `tscon`. Remote Desktop tự ngắt nhưng Windows không khóa phiên, game vẫn được vẽ và vẫn nhận phím. Lần sau kết nối RDP lại như bình thường.
+**Cách nên dùng: chạy `cai_giu_game.bat` một lần trên VPS** (bấm Yes khi Windows hỏi quyền admin). File này cài một tác vụ vào Task Scheduler (Trình lập lịch tác vụ), chạy bằng tài khoản SYSTEM. Mỗi khi Remote Desktop bị ngắt, tác vụ đợi 2 giây rồi chuyển phiên của bạn về màn hình console bằng `tscon`. Từ đó cứ bấm X bình thường: game bị khóa khoảng 2–3 giây, tool tạm dừng rồi câu tiếp. Muốn gỡ thì chạy `cai_giu_game.bat go`.
+
+Cách khác, không cần cài gì: muốn thoát thì chạy **`ngat_rdp.bat`** thay cho bấm X. (nằm cạnh file exe). File này tự xin quyền admin, rồi chuyển phiên đang dùng về màn hình console của VPS bằng `tscon`. Remote Desktop tự ngắt nhưng Windows không khóa phiên, game vẫn được vẽ và vẫn nhận phím. Lần sau kết nối RDP lại như bình thường.
 
 - Sau khi chuyển về console, độ phân giải màn hình VPS có thể nhỏ đi. Mở nhật ký xem dòng "Cỡ vùng game": nếu nhỏ hơn 1260×750 thì tool sẽ báo, và có thể nhận sai.
-- Nếu lỡ bấm X, chỉ cần kết nối lại. Tool chờ game hiện hình rồi tự câu tiếp, không cần bấm Bật lại. Nếu bảng báo "Đang tắt" thì bấm Bật.
+- Nếu chưa cài `cai_giu_game.bat` mà lỡ bấm X, chỉ cần kết nối lại. Tool chờ game hiện hình rồi tự câu tiếp, không cần bấm Bật lại. Nếu bảng báo "Đang tắt" thì bấm Bật.
 
 ## Khi chạy với game thật lần đầu
 
