@@ -1087,6 +1087,7 @@ class AutoCauCa:
                 self.luc_thay_cho = now
             if self.max_khung_cho >= nguong_cho:
                 self.vua_thay_moi = False
+                self.so_thay_moi_hong = 0
                 # khung chờ đã hiện rồi tắt mà không có cá cắn (cá bỏ đi, bị ngắt): thả lại, khỏi chờ đủ 90 giây
                 if c["kiem_tra_khung_cho"] and now - getattr(self, "luc_thay_cho", now) > 3.0:
                     self._ghi_hong("Khung chờ cá đã tắt mà không thấy cá cắn")
@@ -1220,7 +1221,8 @@ class AutoCauCa:
             self._tat_vi("Thả câu mà không thấy khung chờ cá: có lẽ hết mồi (tu_thay_moi đang tắt).")
             return
         if getattr(self, "vua_thay_moi", False):
-            self._tat_vi("Vừa dùng hộp mồi mà vẫn không thả câu được. Kiểm tra chỗ đứng hoặc túi đồ.")
+            self.vua_thay_moi = False
+            self._thay_moi_hong("Vừa dùng hộp mồi mà vẫn không thả câu được")
             return
         self.log.info("Thả câu mà không thấy khung chờ cá: có lẽ hết mồi. Mở túi tìm hộp mồi.")
         try:
@@ -1235,41 +1237,61 @@ class AutoCauCa:
             self.vua_thay_moi = True
             self._ve_nghi(1.0)
         else:
-            self._tat_vi("Hết mồi và không dùng được hộp mồi nào trong túi (mua thêm ở Thương hội Bến Thương).")
+            self._thay_moi_hong("Hết mồi và không dùng được hộp mồi trong túi")
+
+    def _thay_moi_hong(self, ly_do):
+        n = getattr(self, "so_thay_moi_hong", 0) + 1
+        self.so_thay_moi_hong = n
+        if n >= 5:
+            self._tat_vi(f"{ly_do} ({n} lần liền). Xem ảnh trong thư mục anh_chan_doan; "
+                         "nếu hết hộp mồi thì mua thêm ở Thương hội Bến Thương.")
+            return
+        self.log.info("%s (lần %d/5): nghỉ 60 giây rồi thả câu lại", ly_do, n)
+        self._ve_nghi(60.0)
 
     def _chup_game(self):
         if cua_so_truoc()[0] != self.hwnd:
             raise _BiNgat("game không còn ở trước")
         return chup(*khung_client(self.hwnd))
 
-    def _con_luu(self, loai, toi_da):
-        """True nếu được lưu ảnh chẩn đoán (công tắc luu_anh_chan_doan) và loại này chưa đủ toi_da ảnh lần chạy này."""
-        if not self.cfg["luu_anh_chan_doan"]:
+    def _con_luu(self, loai, toi_da, bat_buoc=False):
+        """True nếu được lưu ảnh chẩn đoán (công tắc luu_anh_chan_doan, hoặc bat_buoc cho lỗi quan trọng)
+        và loại này chưa đủ toi_da ảnh lần chạy này."""
+        if not (self.cfg["luu_anh_chan_doan"] or bat_buoc):
             return False
         dem = self.__dict__.setdefault("so_anh_da_luu", {})
         dem[loai] = dem.get(loai, 0) + 1
         return dem[loai] <= toi_da
 
-    def _luu(self, anh, ten):
-        if not self._con_luu(ten, 20):
+    def _luu(self, anh, ten, bat_buoc=False):
+        if not self._con_luu(ten, 10 if bat_buoc and not self.cfg["luu_anh_chan_doan"] else 20, bat_buoc):
             return "(không lưu ảnh)"
         p = thu_muc_goc() / "anh_chan_doan" / time.strftime(f"{ten}_%H%M%S.png")
-        p.parent.mkdir(exist_ok=True)
+        p.parent.mkdir(parents=True, exist_ok=True)
         luu_png(p, anh)
         return p.name
 
     def _thay_moi(self):
         c, hwnd = self.cfg, self.hwnd
-        self.phim.bam(c["phim_tui"])
         o = None
-        for _ in range(10):
-            time.sleep(0.5)
-            anh = self._chup_game()
-            o = tim_o_tim_tui(anh)
+        for lan in range(3):
+            if lan:
+                # có thể bảng thông báo / hộp thoại đang che, hoặc phím B trước bị nuốt: đóng hết rồi mở lại
+                self.phim.bam("ESC")
+                time.sleep(1.0)
+            self.phim.bam(c["phim_tui"])
+            for _ in range(10):
+                time.sleep(0.5)
+                anh = self._chup_game()
+                o = tim_o_tim_tui(anh)
+                if o:
+                    break
             if o:
                 break
+            self.log.info("Bấm %s lần %d mà không thấy túi đồ mở (ảnh: %s)", c["phim_tui"], lan + 1,
+                          self._luu(anh, f"tui_khong_mo{lan + 1}", True))
         if not o:
-            self.log.info("Bấm %s mà không thấy túi đồ mở (đã lưu %s)", c["phim_tui"], self._luu(anh, "tui_khong_mo"))
+            self.phim.bam("ESC")
             return False
         x0, y0, x1, y1 = o
         hb = y1 - y0  # chiều cao ô tìm: mọi khoảng cách trong túi tính theo nó (đúng cả bố cục to lẫn gọn)
@@ -1307,7 +1329,7 @@ class AutoCauCa:
                 bam_chuot(hwnd, *o_dau)
         if not nut or nut[2] > c["lech_nut_dung_toi_da"]:
             self.log.info("Không thấy nút Dùng (lệch %s), có lẽ hết hộp mồi. Đã lưu %s",
-                          "?" if not nut else f"{nut[2]:.0f}", self._luu(anh, "tui_khong_dung"))
+                          "?" if not nut else f"{nut[2]:.0f}", self._luu(anh, "tui_khong_dung", True))
             self.phim.bam("ESC")
             return False
         bam_chuot(hwnd, nut[0], nut[1])
