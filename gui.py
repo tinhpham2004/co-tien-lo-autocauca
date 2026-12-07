@@ -49,7 +49,8 @@ NHOM = [
         ("luu_anh_chan_doan", "Tự lưu ảnh chẩn đoán (chỉ bật khi cần gửi lỗi)", "co", None),
         ("tu_tang_do_phan_giai", "VPS: tắt Remote Desktop xong thì đặt màn hình về cỡ lúc đang Remote Desktop", "co", None),
         ("chu_tim_moi", "Chữ gõ vào ô tìm của túi", "chu", None),
-        ("so_lan_hong_toi_da", "Tự tắt sau ngần ấy lần hỏng liên tiếp (mỗi lần bấm ESC rồi thả lại)", "so", (1, 50, 1)),
+        ("dung_sau_lan_hong_lien_tiep", "Tự tắt sau ngần ấy lần hỏng liên tiếp", "so", (1, 50, 1)),
+        ("so_lan_cuu_truoc_khi_tat", "Trước khi tắt: bấm ESC rồi câu lại tối đa ngần ấy lần", "so", (0, 50, 1)),
         ("dung_sau_phut", "Tự tắt sau (phút, 0 = không)", "so", (0, 1440, 5)),
     ]),
 ]
@@ -346,7 +347,7 @@ class CuaSo:
         else:
             self.nut_bat.configure(text="▶  BẬT", bg="#2e7d32", activebackground="#1b5e20")
             self.nhan_tt.configure(text="Đang tắt")
-        phu = f"Hỏng liên tiếp {t.hong_lien_tiep}/{self.cfg['so_lan_hong_toi_da']}"
+        phu = f"Hỏng liên tiếp {t.hong_lien_tiep}/{self.cfg['dung_sau_lan_hong_lien_tiep']}"
         con = getattr(t, "con", None)
         if t.trang_thai == t.KEO and con:
             phu += " · cá " + ("chưa rõ phẩm" if con.get("manh") is None else "MẠNH (vàng/cam)" if con["manh"] else "thường")

@@ -868,7 +868,8 @@ CONFIG_MAC_DINH = {
     "khoang_cuon_lai": 0.15,
     "nghi_giua_lan_giay": [2.5, 4.5],
     "cho_ca_toi_da_giay": 90,
-    "so_lan_hong_toi_da": 10,  # hỏng bấy nhiêu lần liền (mỗi lần bấm ESC rồi thả lại) mới tự tắt
+    "dung_sau_lan_hong_lien_tiep": 5,
+    "so_lan_cuu_truoc_khi_tat": 10,  # sắp tự tắt thì bấm ESC rồi câu lại, tối đa bấy nhiêu lần
     "dung_sau_phut": 0,
     "vung_nut_giat": [0.30, 0.35, 0.70, 0.97],
     "vung_khung_keo": [0.40, 0.08, 1.00, 0.92],
@@ -958,7 +959,7 @@ class AutoCauCa:
         self.dang_bat = (not self.dang_bat) if bat is None else bat
         self.luc_bat = time.monotonic()
         self.vua_bat = True  # lần thả đầu sau khi bật: có thể đang có cần thả sẵn
-        self.hong_lien_tiep = 0
+        self.hong_lien_tiep = self.so_lan_cuu = 0
         self._ve_nghi(0.5)
         self.log.info("%s%s", "BẬT" if self.dang_bat else "TẮT", " (chẩn đoán: không bấm phím)" if self.chan_doan else "")
 
@@ -970,15 +971,26 @@ class AutoCauCa:
 
     def _ghi_hong(self, ly_do):
         self.hong_lien_tiep += 1
-        toi_da = self.cfg["so_lan_hong_toi_da"]
-        if self.hong_lien_tiep >= toi_da:
-            self.log.info("%s (hỏng liên tiếp %d/%d)", ly_do, self.hong_lien_tiep, toi_da)
-            self._tat_vi(f"{self.hong_lien_tiep} lần liền không câu được. Kiểm tra mồi, chỗ đứng, hoặc chạy --chan-doan.")
+        self.log.info("%s (hỏng liên tiếp %d)", ly_do, self.hong_lien_tiep)
+        if getattr(self, "so_lan_cuu", 0) or self.hong_lien_tiep >= self.cfg["dung_sau_lan_hong_lien_tiep"]:
+            self._cuu_hoac_tat(f"{self.hong_lien_tiep} lần liền không câu được. Kiểm tra mồi, chỗ đứng, hoặc chạy --chan-doan.")
+
+    def _cuu_hoac_tat(self, ly_do):
+        """Bước cuối trước khi tự tắt: có thể bảng / thông báo nào đó đang đè lên game. Bấm ESC rồi câu lại;
+        vẫn không được thì ESC rồi câu lại nữa, tối đa so_lan_cuu_truoc_khi_tat lần mới tắt hẳn.
+        Câu lên được một con thì thôi (so_lan_cuu về 0)."""
+        toi_da = self.cfg["so_lan_cuu_truoc_khi_tat"]
+        n = getattr(self, "so_lan_cuu", 0) + 1
+        if n > toi_da:
+            self.so_lan_cuu = 0
+            self._tat_vi(f"{ly_do} (đã bấm ESC rồi câu lại {toi_da} lần vẫn không được)")
             return
-        # Không cần biết vì sao: có thể bảng / thông báo đang đè lên. Bấm ESC đóng nó rồi thả câu lại.
-        self.log.info("%s (hỏng liên tiếp %d/%d): bấm ESC rồi thả câu lại", ly_do, self.hong_lien_tiep, toi_da)
+        self.so_lan_cuu = n
+        self.log.info("Sắp tự tắt vì: %s -> cứu lần %d/%d: bấm ESC rồi câu lại", ly_do, n, toi_da)
+        self.phim.nha_het()
         time.sleep(0.3)
         self.phim.bam("ESC")
+        self._ve_nghi(3.0)
 
     # ---- một vòng
     def buoc(self):
@@ -1215,7 +1227,9 @@ class AutoCauCa:
                 self.phim.nha_het()
                 if now - self.thay_keo > 2.0:
                     self.thong_ke["keo"] += 1
-                    self.hong_lien_tiep = 0
+                    if getattr(self, "so_lan_cuu", 0):
+                        self.log.info("Cứu được: câu lại bình thường sau %d lần bấm ESC", self.so_lan_cuu)
+                    self.hong_lien_tiep = self.so_lan_cuu = 0
                     self.log.info("Khung kéo đã tắt (xong lần kéo %d). Thống kê: %s", self.thong_ke["keo"], self.thong_ke)
                     self._ve_nghi()
                 return
@@ -1326,12 +1340,11 @@ class AutoCauCa:
     def _thay_moi_hong(self, ly_do):
         n = getattr(self, "so_thay_moi_hong", 0) + 1
         self.so_thay_moi_hong = n
-        toi_da = self.cfg["so_lan_hong_toi_da"]
-        if n >= toi_da:
-            self._tat_vi(f"{ly_do} ({n} lần liền). Xem ảnh trong thư mục anh_chan_doan; "
-                         "nếu hết hộp mồi thì mua thêm ở Thương hội Bến Thương.")
+        if getattr(self, "so_lan_cuu", 0) or n >= 5:
+            self._cuu_hoac_tat(f"{ly_do} ({n} lần liền). Xem ảnh trong thư mục anh_chan_doan; "
+                               "nếu hết hộp mồi thì mua thêm ở Thương hội Bến Thương.")
             return
-        self.log.info("%s (lần %d/%d): nghỉ 60 giây rồi thả câu lại", ly_do, n, toi_da)
+        self.log.info("%s (lần %d/5): nghỉ 60 giây rồi thả câu lại", ly_do, n)
         self._ve_nghi(60.0)
 
     def _chup_game(self):
