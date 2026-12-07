@@ -868,7 +868,7 @@ CONFIG_MAC_DINH = {
     "khoang_cuon_lai": 0.15,
     "nghi_giua_lan_giay": [2.5, 4.5],
     "cho_ca_toi_da_giay": 90,
-    "dung_sau_lan_hong_lien_tiep": 5,
+    "so_lan_hong_toi_da": 10,  # hỏng bấy nhiêu lần liền (mỗi lần bấm ESC rồi thả lại) mới tự tắt
     "dung_sau_phut": 0,
     "vung_nut_giat": [0.30, 0.35, 0.70, 0.97],
     "vung_khung_keo": [0.40, 0.08, 1.00, 0.92],
@@ -970,9 +970,15 @@ class AutoCauCa:
 
     def _ghi_hong(self, ly_do):
         self.hong_lien_tiep += 1
-        self.log.info("%s (hỏng liên tiếp %d)", ly_do, self.hong_lien_tiep)
-        if self.hong_lien_tiep >= self.cfg["dung_sau_lan_hong_lien_tiep"]:
+        toi_da = self.cfg["so_lan_hong_toi_da"]
+        if self.hong_lien_tiep >= toi_da:
+            self.log.info("%s (hỏng liên tiếp %d/%d)", ly_do, self.hong_lien_tiep, toi_da)
             self._tat_vi(f"{self.hong_lien_tiep} lần liền không câu được. Kiểm tra mồi, chỗ đứng, hoặc chạy --chan-doan.")
+            return
+        # Không cần biết vì sao: có thể bảng / thông báo đang đè lên. Bấm ESC đóng nó rồi thả câu lại.
+        self.log.info("%s (hỏng liên tiếp %d/%d): bấm ESC rồi thả câu lại", ly_do, self.hong_lien_tiep, toi_da)
+        time.sleep(0.3)
+        self.phim.bam("ESC")
 
     # ---- một vòng
     def buoc(self):
@@ -1320,11 +1326,12 @@ class AutoCauCa:
     def _thay_moi_hong(self, ly_do):
         n = getattr(self, "so_thay_moi_hong", 0) + 1
         self.so_thay_moi_hong = n
-        if n >= 5:
+        toi_da = self.cfg["so_lan_hong_toi_da"]
+        if n >= toi_da:
             self._tat_vi(f"{ly_do} ({n} lần liền). Xem ảnh trong thư mục anh_chan_doan; "
                          "nếu hết hộp mồi thì mua thêm ở Thương hội Bến Thương.")
             return
-        self.log.info("%s (lần %d/5): nghỉ 60 giây rồi thả câu lại", ly_do, n)
+        self.log.info("%s (lần %d/%d): nghỉ 60 giây rồi thả câu lại", ly_do, n, toi_da)
         self._ve_nghi(60.0)
 
     def _chup_game(self):

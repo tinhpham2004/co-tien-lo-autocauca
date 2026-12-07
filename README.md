@@ -106,7 +106,7 @@ Nếu vẫn đứt dây với cá cam, hạ `nha_khi_cang_ca_manh` và `nha_khi_
 
 ## Ảnh chẩn đoán
 
-Mặc định tool **không tự lưu ảnh** và không ghi file CSV lực căng (từ v1.8). Khi cần gửi lỗi để dò, bật "Tự lưu ảnh chẩn đoán" trên bảng điều khiển (`luu_anh_chan_doan`). Lúc đó tool lưu ảnh vào `anh_chan_doan/`, mỗi loại tối đa 10–20 ảnh mỗi lần chạy. Phím F9 vẫn chụp một ảnh khi bạn tự bấm. Riêng lúc thay mồi bị lỗi (không mở được túi, không thấy nút Dùng) tool **luôn** lưu vài ảnh `tui_khong_mo*` / `tui_khong_dung*` để biết lý do. Từ v1.9, thay mồi lỗi thì tool nghỉ 60 giây rồi thả câu lại, 5 lần liền mới tự tắt. Từ v1.10, nếu cửa sổ game nhỏ (ví dụ VPS 1280x680) làm nút Dùng nhỏ hơn mẫu, tool tự dò nút ở nhiều cỡ. File nhật ký tự xoay vòng, tổng tối đa khoảng 6 MB.
+Mặc định tool **không tự lưu ảnh** và không ghi file CSV lực căng (từ v1.8). Khi cần gửi lỗi để dò, bật "Tự lưu ảnh chẩn đoán" trên bảng điều khiển (`luu_anh_chan_doan`). Lúc đó tool lưu ảnh vào `anh_chan_doan/`, mỗi loại tối đa 10–20 ảnh mỗi lần chạy. Phím F9 vẫn chụp một ảnh khi bạn tự bấm. Riêng lúc thay mồi bị lỗi (không mở được túi, không thấy nút Dùng) tool **luôn** lưu vài ảnh `tui_khong_mo*` / `tui_khong_dung*` để biết lý do. Từ v1.9, thay mồi lỗi thì tool nghỉ 60 giây rồi thả câu lại. Từ v1.11, hễ câu hỏng vì bất cứ lý do gì (có thể do bảng hay thông báo đè lên), tool bấm ESC rồi thả câu lại; phải hỏng 10 lần liền mới tự tắt (`so_lan_hong_toi_da`). Từ v1.10, nếu cửa sổ game nhỏ (ví dụ VPS 1280x680) làm nút Dùng nhỏ hơn mẫu, tool tự dò nút ở nhiều cỡ. File nhật ký tự xoay vòng, tổng tối đa khoảng 6 MB.
 
 ## Treo trên VPS (Remote Desktop)
 
