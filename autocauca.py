@@ -726,6 +726,83 @@ def tim_mau(anh, ten_mau, vung):
     return tot[1] + gw // 2, tot[2] + gh // 2, tot[0]
 
 
+def _co_lai(g, k):
+    """Phóng / thu ảnh xám g theo tỉ lệ k (nội suy song tuyến, chỉ dùng numpy)."""
+    h, w = g.shape
+    nh, nw = max(3, round(h * k)), max(3, round(w * k))
+    ys = np.clip((np.arange(nh) + .5) * h / nh - .5, 0, h - 1)
+    xs = np.clip((np.arange(nw) + .5) * w / nw - .5, 0, w - 1)
+    y0, x0 = np.floor(ys).astype(int), np.floor(xs).astype(int)
+    y1, x1 = np.minimum(y0 + 1, h - 1), np.minimum(x0 + 1, w - 1)
+    fy, fx = (ys - y0)[:, None], (xs - x0)[None, :]
+    return (g[y0][:, x0] * (1 - fy) * (1 - fx) + g[y1][:, x0] * fy * (1 - fx)
+            + g[y0][:, x1] * (1 - fy) * fx + g[y1][:, x1] * fy * fx).astype(np.float32)
+
+
+def _lech_ncc(xam, mau):
+    """Bản đồ 1 − tương quan chuẩn hoá giữa mẫu và mọi chỗ trong ảnh xám: 0 là khớp hẳn.
+    Không phụ thuộc độ sáng / tương phản nên so được mẫu đã đổi cỡ."""
+    mh, mw = mau.shape
+    Hn, Wn = xam.shape[0] - mh + 1, xam.shape[1] - mw + 1
+    if Hn < 1 or Wn < 1:
+        return None
+    t = mau - mau.mean()
+    tn = np.sqrt((t * t).sum()) + 1e-6
+    tich = np.zeros((Hn, Wn), np.float64)
+    for dy in range(mh):
+        tich += np.lib.stride_tricks.sliding_window_view(xam[dy:dy + Hn], mw, axis=1) @ t[dy]
+    x = xam.astype(np.float64)
+    c1 = np.pad(x.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    c2 = np.pad((x * x).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+
+    def tong(c):
+        return c[mh:mh + Hn, mw:mw + Wn] - c[:Hn, mw:mw + Wn] - c[mh:mh + Hn, :Wn] + c[:Hn, :Wn]
+    s1, s2 = tong(c1), tong(c2)
+    n = mh * mw
+    xn = np.sqrt(np.maximum(s2 - s1 * s1 / n, 0))
+    phang = xn < 3.0 * np.sqrt(n)  # vùng gần như một màu (độ lệch chuẩn < 3): không thể là nút
+    kq = 1 - tich / (np.maximum(xn, 1e-6) * tn)
+    kq[phang] = 1.0
+    return np.clip(kq, 0, 2).astype(np.float32)
+
+
+def tim_mau_nhieu_co(anh, ten_mau, vung, cac_co=None):
+    """Như tim_mau nhưng thử mẫu ở nhiều cỡ (game ở cửa sổ nhỏ vẽ nút nhỏ hơn mẫu).
+    Trả (x tâm, y tâm, độ lệch 0..2 theo NCC, tỉ lệ) hoặc None. Khớp tốt thì độ lệch < ~0,35."""
+    if cac_co is None:
+        cac_co = np.arange(.55, 1.31, .05)
+    k_goc = ten_mau + "#goc"
+    goc = _MAU_CACHE.setdefault(k_goc, doc_png(thu_muc_goc() / "mau" / ten_mau).astype(np.float32).mean(axis=2))
+    h, w = anh.shape[:2]
+    x0, y0 = max(0, int(vung[0])), max(0, int(vung[1]))
+    x1, y1 = min(w, int(vung[2])), min(h, int(vung[3]))
+    xg = anh.astype(np.float32).mean(axis=2)
+    v = xg[y0:y1, x0:x1]
+    v = v[:v.shape[0] // 2 * 2, :v.shape[1] // 2 * 2]
+    nua = (v[0::2, 0::2] + v[1::2, 0::2] + v[0::2, 1::2] + v[1::2, 1::2]) / 4
+    ung = []
+    for k in cac_co:  # dò thô trên ảnh thu nửa
+        l = _lech_ncc(nua, _co_lai(goc, k / 2))
+        if l is None:
+            continue
+        iy, ix = np.unravel_index(int(np.argmin(l)), l.shape)
+        ung.append((float(l[iy, ix]), float(k), x0 + 2 * ix, y0 + 2 * iy))
+    ung.sort()
+    tot = None
+    for _, k, bx, by in ung[:5]:  # tinh chỉnh ở độ phân giải gốc quanh 5 chỗ tốt nhất
+        for kk in (k - .025, k, k + .025):
+            m = _co_lai(goc, kk)
+            mh, mw = m.shape
+            ya, xa = max(0, by - 5), max(0, bx - 5)
+            l = _lech_ncc(xg[ya:min(h, by + mh + 5), xa:min(w, bx + mw + 5)], m)
+            if l is None:
+                continue
+            iy, ix = np.unravel_index(int(np.argmin(l)), l.shape)
+            if tot is None or l[iy, ix] < tot[2]:
+                tot = (xa + ix + mw // 2, ya + iy + mh // 2, float(l[iy, ix]), kk)
+    return tot
+
+
 def phan_tich(anh, cfg, nho=None):
     """Phân tích một ảnh chụp vùng trong cửa sổ game.
 
@@ -807,6 +884,7 @@ CONFIG_MAC_DINH = {
     "phim_tui": "B",
     "chu_tim_moi": "giun",
     "lech_nut_dung_toi_da": 25,
+    "lech_nut_dung_nhieu_co_toi_da": 0.40,
 }
 
 
@@ -1308,34 +1386,45 @@ class AutoCauCa:
         # Cửa sổ to: chi tiết món hiện bên phải ô tìm. Cửa sổ nhỏ (bố cục gọn): chi tiết thay chỗ lưới đồ,
         # nút Dùng to hơn. Thử cả hai mẫu trong vùng từ ô tìm trở xuống / sang phải, lấy chỗ khớp nhất.
         # Máy chậm (VPS) thì kết quả tìm và chi tiết món hiện trễ: chờ tới 6 giây, giữa chừng bấm lại ô đầu.
-        bat_dau, da_bam_lai, nut = time.monotonic(), False, None
+        # Cửa sổ game nhỏ hơn lúc chụp mẫu (VPS 1280x680) thì nút vẽ nhỏ hơn: khớp đúng cỡ hỏng thì dò nhiều cỡ.
+        bat_dau, da_bam_lai, nut, nut_nc, ok = time.monotonic(), False, None, None, False
         while True:
             time.sleep(0.7)
             anh = self._chup_game()
             H, W = anh.shape[:2]
             vung = (x0 - 0.05 * W, y0 - 2 * hb, W, y1 + 0.35 * H)
-            nut = None
+            nut = nut_nc = None
             for ten_mau in ("nut_dung.png", "nut_dung_gon.png"):
                 kq = tim_mau(anh, ten_mau, vung)
                 if kq and (nut is None or kq[2] < nut[2]):
                     nut = kq
             if nut and nut[2] <= c["lech_nut_dung_toi_da"]:
+                ok, mo_ta = True, f"lệch {nut[2]:.0f}"
+                break
+            for ten_mau in ("nut_dung.png", "nut_dung_gon.png"):
+                kq = tim_mau_nhieu_co(anh, ten_mau, vung)
+                if kq and (nut_nc is None or kq[2] < nut_nc[2]):
+                    nut_nc = kq
+            if nut_nc and nut_nc[2] <= c["lech_nut_dung_nhieu_co_toi_da"]:
+                nut, ok, mo_ta = nut_nc, True, f"nhiều cỡ: lệch {nut_nc[2]:.2f}, cỡ {nut_nc[3]:.2f}"
                 break
             da_lau = time.monotonic() - bat_dau
-            if da_lau > 6.0:
+            if da_lau > 10.0:
                 break
             if da_lau > 2.5 and not da_bam_lai:
                 da_bam_lai = True
                 bam_chuot(hwnd, *o_dau)
-        if not nut or nut[2] > c["lech_nut_dung_toi_da"]:
-            self.log.info("Không thấy nút Dùng (lệch %s), có lẽ hết hộp mồi. Đã lưu %s",
-                          "?" if not nut else f"{nut[2]:.0f}", self._luu(anh, "tui_khong_dung", True))
+        if not ok:
+            self.log.info("Không thấy nút Dùng (lệch %s; nhiều cỡ %s), có lẽ hết hộp mồi. Đã lưu %s",
+                          "?" if not nut else f"{nut[2]:.0f}",
+                          "?" if not nut_nc else f"{nut_nc[2]:.2f} cỡ {nut_nc[3]:.2f}",
+                          self._luu(anh, "tui_khong_dung", True))
             self.phim.bam("ESC")
             return False
         bam_chuot(hwnd, nut[0], nut[1])
         time.sleep(0.8)
         anh = self._chup_game()
-        self.log.info("Đã bấm Dùng hộp mồi (lệch %.0f), lưu %s. Đóng túi, câu tiếp.", nut[2], self._luu(anh, "da_dung_moi"))
+        self.log.info("Đã bấm Dùng hộp mồi (%s), lưu %s. Đóng túi, câu tiếp.", mo_ta, self._luu(anh, "da_dung_moi"))
         self.phim.bam("ESC")  # đóng túi (ESC đóng cả túi ở cả hai bố cục)
         time.sleep(0.6)
         return True
