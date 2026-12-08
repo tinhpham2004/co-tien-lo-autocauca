@@ -22,6 +22,7 @@
   "phim_trai": "A",
   "phim_phai": "D",
   "dao_huong_ad": false,
+  "dung_phim_ad": false,
   "nguong_nghieng_ca": 0.15,
   "nguong_ca_can": 400,
   "phan_ung_ms": [

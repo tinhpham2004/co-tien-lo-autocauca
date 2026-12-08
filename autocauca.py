@@ -853,6 +853,7 @@ CONFIG_MAC_DINH = {
     "phim_trai": "A",
     "phim_phai": "D",
     "dao_huong_ad": False,
+    "dung_phim_ad": False,  # bật thì lúc cá lao giữ A/D kéo ngược; tắt (mặc định) chỉ dùng R: A/D cũng là phím đi bộ, dễ làm lệch chỗ câu
     "nguong_nghieng_ca": 0.15,
     "nguong_ca_can": 400,
     "phan_ung_ms": [150, 380],
@@ -1305,7 +1306,7 @@ class AutoCauCa:
                 self.dang_nha_cang = True
             cuon = not (self.dang_nha_cang or now < self.nha_den)
             huong = 0
-            if k["chu"] == "lao" and abs(k["tuong_quan"]) >= c["nguong_nghieng_ca"]:
+            if c["dung_phim_ad"] and k["chu"] == "lao" and abs(k["tuong_quan"]) >= c["nguong_nghieng_ca"]:
                 # bóng cá nghiêng xuống bên phải (tương quan > 0) = cá lao sang phải -> kéo cần sang trái (A)
                 huong = -1 if k["tuong_quan"] > 0 else 1
                 if c["dao_huong_ad"]:

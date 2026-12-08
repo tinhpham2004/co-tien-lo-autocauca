@@ -36,6 +36,7 @@ NHOM = [
         ("tang_vot_moi_giay", "Lực căng tăng nhanh hơn (/giây) thì nhả", "so", (0.1, 5, 0.1)),
         ("nha_khi_cang_thap_nhat", "Ngưỡng nhả thấp nhất", "pt", (3, 50)),
         ("khoang_cuon_lai", "Xuống thêm bao nhiêu mới cuốn lại", "pt", (2, 40)),
+        ("dung_phim_ad", "Cá lao thì giữ A / D kéo ngược (tắt = chỉ dùng R, không lo bị lệch chỗ)", "co", None),
         ("dao_huong_ad", "Đảo hướng A / D", "co", None),
     ]),
     ("Chờ cá cắn", [

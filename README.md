@@ -137,6 +137,7 @@ Tool mới chỉ được thử trên trang giả lập (`test/gia_lap.html`). T
 |---|---|
 | `cua_so_game` | Chữ có trong tiêu đề cửa sổ game. |
 | `chuong_trinh_game` | Chỉ gửi phím vào cửa sổ của các chương trình này. |
+| `dung_phim_ad` | Mặc định `false` (từ v1.14): lúc kéo chỉ dùng R, không bấm A/D, vì A/D cũng là phím đi bộ, minigame tắt lúc đang giữ thì nhân vật lệch khỏi chỗ câu. Bật `true` nếu thấy cá lao hay làm đứt dây. |
 | `dao_huong_ad` | Đổi thành `true` nếu thấy tool giữ A/D ngược (cá lao mà dây vẫn căng nhanh). |
 | `nguong_ca_can` | Số điểm vàng chói tăng thêm bao nhiêu thì coi là cá cắn. Giật nhầm khi cá chưa cắn thì tăng lên; không giật thì giảm xuống. Xem log "Cá cắn (vàng …, nền …)". |
 | `phan_ung_ms` | Chờ bao lâu (ngẫu nhiên trong khoảng) sau khi thấy cá cắn rồi mới giật. Game cho khoảng 1,3 giây. |
