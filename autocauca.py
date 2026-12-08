@@ -869,7 +869,9 @@ CONFIG_MAC_DINH = {
     "nghi_giua_lan_giay": [2.5, 4.5],
     "cho_ca_toi_da_giay": 90,
     "dung_sau_lan_hong_lien_tiep": 5,
-    "so_lan_cuu_truoc_khi_tat": 10,  # sắp tự tắt thì bấm ESC rồi câu lại, tối đa bấy nhiêu lần
+    "so_lan_cuu_truoc_khi_tat": 10,
+    "tu_ve_cho_cau": True,  # thả câu không thấy khung chờ: thử bước ngược lại (A/D bị giữ lúc kéo xong làm lệch chỗ)
+    "buoc_ve_giay": [0.15, 0.6],  # một bước về: giữ A/D bấy nhiêu giây (theo ước lượng lúc bị lệch, kẹp trong khoảng này)  # sắp tự tắt thì bấm ESC rồi câu lại, tối đa bấy nhiêu lần
     "dung_sau_phut": 0,
     "vung_nut_giat": [0.30, 0.35, 0.70, 0.97],
     "vung_khung_keo": [0.40, 0.08, 1.00, 0.92],
@@ -960,6 +962,7 @@ class AutoCauCa:
         self.luc_bat = time.monotonic()
         self.vua_bat = True  # lần thả đầu sau khi bật: có thể đang có cần thả sẵn
         self.hong_lien_tiep = self.so_lan_cuu = 0
+        self.ve, self.da_thu_ve = None, False
         self._ve_nghi(0.5)
         self.log.info("%s%s", "BẬT" if self.dang_bat else "TẮT", " (chẩn đoán: không bấm phím)" if self.chan_doan else "")
 
@@ -1182,6 +1185,9 @@ class AutoCauCa:
             if kq.get("khung_cho", 0) >= nguong_cho:
                 self.luc_thay_cho = now
             if self.max_khung_cho >= nguong_cho:
+                if getattr(self, "ve", None):
+                    self.log.info("Đã về lại chỗ câu (lệch %+.2f giây đi bộ so với lúc hỏng)", self.ve["o"])
+                self.ve, self.da_thu_ve, self.troi = None, False, (0, 0.0)
                 self.vua_thay_moi = False
                 self.so_thay_moi_hong = 0
                 # khung chờ đã hiện rồi tắt mà không có cá cắn (cá bỏ đi, bị ngắt): thả lại, khỏi chờ đủ 90 giây
@@ -1224,7 +1230,14 @@ class AutoCauCa:
         elif self.trang_thai == self.KEO:
             k = kq["keo"]
             if not k:
+                giu_ad = [t for t in (c["phim_trai"], c["phim_phai"]) if t in self.phim.dang_giu]
                 self.phim.nha_het()
+                if giu_ad:
+                    # Minigame tắt lúc đang giữ A/D: từ lúc tắt tới lúc nhả, A/D là phím đi bộ -> nhân vật lệch chỗ.
+                    giay = time.monotonic() - getattr(self, "luc_khung_keo", now)
+                    self.troi = (-1 if giu_ad[0] == c["phim_trai"] else 1, giay)
+                    self.log.info("Khung kéo tắt lúc đang giữ %s: nhân vật có thể đã đi lệch tới ~%.2f giây",
+                                  giu_ad[0], giay)
                 if now - self.thay_keo > 2.0:
                     self.thong_ke["keo"] += 1
                     if getattr(self, "so_lan_cuu", 0):
@@ -1233,6 +1246,7 @@ class AutoCauCa:
                     self.log.info("Khung kéo đã tắt (xong lần kéo %d). Thống kê: %s", self.thong_ke["keo"], self.thong_ke)
                     self._ve_nghi()
                 return
+            self.luc_khung_keo = kq.get("luc_khung", now)
             if not getattr(self, "con", None):  # con cá mới: học lại từ đầu
                 self.con = {"bat_dau": now, "lich_su": [], "dot_bien": 0.0, "dinh_vung": None, "so_vung": 0,
                             "vien": [], "manh": None}
@@ -1315,6 +1329,9 @@ class AutoCauCa:
         if man_hinh_khoa():
             self._ve_nghi(1.0)
             return
+        if (c["tu_ve_cho_cau"] and not getattr(self, "vua_thay_moi", False)
+                and not getattr(self, "da_thu_ve", False) and self._buoc_ve_cho_cau()):
+            return
         if not c["tu_thay_moi"]:
             self._tat_vi("Thả câu mà không thấy khung chờ cá: có lẽ hết mồi (tu_thay_moi đang tắt).")
             return
@@ -1336,6 +1353,44 @@ class AutoCauCa:
             self._ve_nghi(1.0)
         else:
             self._thay_moi_hong("Hết mồi và không dùng được hộp mồi trong túi")
+
+    def _di(self, giay):
+        """Đi bộ: giay > 0 sang phải (D), < 0 sang trái (A)."""
+        if abs(giay) < 0.03:
+            return
+        ms = abs(giay) * 1000
+        self.phim.bam(self.cfg["phim_phai"] if giay > 0 else self.cfg["phim_trai"], (ms, ms))
+        time.sleep(0.4)
+
+    def _buoc_ve_cho_cau(self):
+        """Thả câu không thấy khung chờ: có thể nhân vật bị lệch khỏi chỗ câu (A/D còn giữ lúc minigame tắt).
+        Thử đứng ở vài chỗ quanh đó, ưu tiên hướng ngược lúc bị lệch; mỗi chỗ thả câu một lần.
+        Thử hết mà không được thì về chỗ cũ, trả False để sang bước thay mồi. Trả True nếu vừa bước."""
+        lo, hi = self.cfg["buoc_ve_giay"]
+        if getattr(self, "ve", None) is None:
+            huong, giay = getattr(self, "troi", (0, 0.0))
+            if not huong:  # lần kéo trước không giữ A/D lúc tắt: không có lý do bị lệch, khỏi đi lung tung
+                return False
+            u = min(hi, max(lo, giay))
+            dich = [-huong * u, -huong * 2 * u, -huong * 3 * u, huong * u, huong * 2 * u]
+            self.ve = {"dich": dich, "o": 0.0}
+            self.log.info("Thả câu mà không thấy khung chờ cá: có thể nhân vật đã lệch khỏi chỗ câu (lần kéo trước "
+                          "tắt lúc đang giữ %s ~%.2f giây). Thử bước về trước khi thay mồi.",
+                          self.cfg["phim_trai"] if huong < 0 else self.cfg["phim_phai"], giay)
+        ve = self.ve
+        if not ve["dich"]:
+            self._di(-ve["o"])
+            self.log.info("Bước về các chỗ quanh đó vẫn không thả câu được: về chỗ cũ, chuyển sang thay mồi.")
+            self.ve, self.da_thu_ve = None, True
+            return False
+        dich = ve["dich"].pop(0)
+        self.phim.nha_het()
+        self._di(dich - ve["o"])
+        ve["o"] = dich
+        self.log.info("Bước về: đứng ở %+.2f giây đi bộ so với chỗ hỏng (%s = phải), thả câu lại",
+                      dich, self.cfg["phim_phai"])
+        self._ve_nghi(0.8)
+        return True
 
     def _thay_moi_hong(self, ly_do):
         n = getattr(self, "so_thay_moi_hong", 0) + 1

@@ -42,6 +42,8 @@
   "cho_ca_toi_da_giay": 90,
   "dung_sau_lan_hong_lien_tiep": 5,
   "so_lan_cuu_truoc_khi_tat": 10,
+  "tu_ve_cho_cau": true,
+  "buoc_ve_giay": [0.15, 0.6],
   "dung_sau_phut": 0,
   "vung_nut_giat": [
     0.3,
